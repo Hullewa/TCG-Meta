@@ -1,0 +1,50 @@
+<!doctype html><html lang="de"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>TCG Meta-Analyse</title>
+<style>
+:root{color-scheme:light dark}body{font:15px system-ui,sans-serif;max-width:900px;margin:auto;padding:16px}
+input,select{font:inherit;padding:6px;margin:0 8px 8px 0}table{border-collapse:collapse;width:100%;margin-bottom:24px}
+td,th{padding:5px 8px;border-bottom:1px solid #8885;text-align:right}td:first-child,th:first-child{text-align:left}
+a{cursor:pointer;text-decoration:underline}.wenig{opacity:.45}
+</style>
+<h1>Meta-Analyse</h1>
+<select id="quelle"></select><input id="suche" placeholder="Karte suchen"><p id="info"></p>
+<div id="detail"></div><div id="liste"></div>
+<script src="daten.js"></script>
+<script>
+const $=id=>document.getElementById(id), esc=s=>String(s).replace(/[&<>"]/g,c=>`&#${c.charCodeAt(0)};`);
+const summe=l=>l.reduce((a,b)=>[a[0]+b[0],a[1]+b[1],a[2]+b[2]],[0,0,0]);
+const n=r=>r[0]+r[1]+r[2], wr=r=>n(r)?((r[0]+r[2]/3)/n(r)*100).toFixed(1)+' %':'–';
+const tab=(kopf,zeilen)=>`<table><tr>${kopf.map(k=>`<th>${k}</th>`).join('')}</tr>${zeilen.join('')}</table>`;
+let Q, karte, filter='';
+if(typeof DATEN==='undefined'||!Object.keys(DATEN).length) $('info').textContent='Keine Daten. Zuerst sammeln.py ausführen.';
+else{
+  $('quelle').innerHTML=Object.keys(DATEN).map(k=>`<option>${k}</option>`).join('');
+  $('quelle').onchange=start; $('suche').oninput=liste; start();
+}
+function start(){Q=DATEN[$('quelle').value];karte=null;$('detail').innerHTML='';
+  $('info').textContent=`${Q.turniere.length} Turniere, ${Object.values(Q.decks).reduce((s,d)=>s+d.listen,0)} Decklisten`;liste()}
+function liste(){
+  const alle=Object.values(Q.decks).reduce((s,d)=>s+d.listen,0), such=$('suche').value.toLowerCase();
+  const l=Object.entries(Q.karten).filter(([k])=>k.toLowerCase().includes(such))
+    .map(([k,d])=>[k,Object.values(d).reduce((s,x)=>s+x.listen,0)]).sort((a,b)=>b[1]-a[1]).slice(0,100);
+  $('liste').innerHTML=tab(['Karte','In Listen'],l.map(([k,c])=>`<tr><td><a data-k="${esc(k)}">${esc(k)}</a></td><td>${(c/alle*100).toFixed(1)} %</td></tr>`));
+  $('liste').querySelectorAll('a').forEach(a=>a.onclick=()=>{karte=a.dataset.k;filter='';detail();scrollTo(0,0)});
+}
+function detail(){
+  const k=Q.karten[karte], decks=Object.keys(k).sort((a,b)=>k[b].listen-k[a].listen);
+  const wahl=filter?[filter]:decks, mit={}, gesamt={};
+  for(const d of wahl){
+    for(const [g,r] of Object.entries(Q.decks[d].gegen)) if(g!==d) gesamt[g]=summe([gesamt[g]||[0,0,0],r]);
+    for(const [g,r] of Object.entries(k[d].gegen)) if(g!==d) mit[g]=summe([mit[g]||[0,0,0],r]);
+  }
+  const zeilen=Object.entries(mit).sort((a,b)=>n(b[1])-n(a[1])).map(([g,r])=>{
+    const ohne=gesamt[g].map((x,i)=>x-r[i]);
+    return `<tr class="${n(r)<20?'wenig':''}"><td>${esc(g)}</td><td>${r.join(' / ')}</td><td>${wr(r)}</td><td>${wr(ohne)} (${n(ohne)})</td></tr>`});
+  $('detail').innerHTML=`<h2>${esc(karte)}</h2>`
+   +tab(['Deck','Listen','Anteil im Deck','Ø Kopien'],decks.map(d=>`<tr><td>${esc(d)}</td><td>${k[d].listen}</td><td>${(k[d].listen/Q.decks[d].listen*100).toFixed(0)} %</td><td>${(k[d].kopien/k[d].listen).toFixed(2)}</td></tr>`))
+   +`<select id="df"><option value="">Alle Decks mit dieser Karte</option>${decks.map(d=>`<option ${d===filter?'selected':''}>${esc(d)}</option>`).join('')}</select>`
+   +tab(['Gegner','S / N / U','Winrate mit Karte','ohne Karte (Spiele)'],zeilen)
+   +'<p>Ohne Mirrors. Unentschieden zählt 1/3. Blasse Zeilen: unter 20 Spiele.</p>';
+  $('df').onchange=e=>{filter=e.target.value;detail()};
+}
+</script></html>
