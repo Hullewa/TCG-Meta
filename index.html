@@ -1,50 +1,143 @@
-<!doctype html><html lang="de"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>TCG Meta-Analyse</title>
+<link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;600;800&display=swap" rel="stylesheet">
 <style>
-:root{color-scheme:light dark}body{font:15px system-ui,sans-serif;max-width:900px;margin:auto;padding:16px}
-input,select{font:inherit;padding:6px;margin:0 8px 8px 0}table{border-collapse:collapse;width:100%;margin-bottom:24px}
-td,th{padding:5px 8px;border-bottom:1px solid #8885;text-align:right}td:first-child,th:first-child{text-align:left}
-a{cursor:pointer;text-decoration:underline}.wenig{opacity:.45}
-</style>
-<h1>Meta-Analyse</h1>
-<select id="quelle"></select><input id="suche" placeholder="Karte suchen"><p id="info"></p>
-<div id="detail"></div><div id="liste"></div>
+:root{--bg:#0d1020;--fl:#181d36;--li:#2b3257;--tx:#eef0ff;--mu:#9aa1c7;--ak:#ffcb05}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(circle at 50% -10%,#273170,var(--bg) 55%) fixed;color:var(--tx);font:15px Outfit,system-ui,sans-serif}
+main{max-width:1200px;margin:auto;padding:24px 16px}h1{font-size:34px;margin:0}h1 b{color:var(--ak)}#info{color:var(--mu)}
+.leiste{display:flex;flex-wrap:wrap;gap:8px;margin:16px 0}
+input,select,button{font:inherit;color:var(--tx);background:var(--fl);border:1px solid var(--li);border-radius:99px;padding:9px 16px}
+input{flex:1;min-width:180px}button{cursor:pointer}button.an{background:var(--ak);color:#111;font-weight:600}
+#galerie{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:16px}
+.karte{background:none;border:0;border-radius:10px;padding:0;transition:transform .15s}.karte:hover{transform:translateY(-6px)}
+.bild{display:flex;align-items:center;justify-content:center;width:100%;aspect-ratio:63/88;border-radius:8px;background:var(--fl);overflow:hidden;position:relative;text-align:center}
+.bild img{position:absolute;inset:0;width:100%;height:100%}.karte small{display:block;margin-top:6px;color:var(--mu)}
+dialog{width:min(900px,95vw);max-height:92vh;background:var(--fl);color:var(--tx);border:1px solid var(--li);border-radius:18px;padding:20px}
+dialog::backdrop{background:#000b}.kopf{display:flex;gap:20px;flex-wrap:wrap}.kopf .bild{width:220px;align-self:start}.kopf>div:last-child{flex:1;min-width:260px}
+.roll{overflow-x:auto}table{border-collapse:collapse;width:100%}td,th{padding:7px 8px;border-bottom:1px solid var(--li);text-align:right}
+td:first-child,th:first-child{text-align:left}th{color:var(--mu);font-weight:400}.gut{color:#5ee08a}.schlecht{color:#ff7b7b}.wenig{opacity:.45}
+#sprache{position:absolute;top:16px;right:16px;background:var(--ak);color:#111;border:2px solid #fff;font-weight:800;box-shadow:0 4px 14px #0008}
+#sprache::before{content:"🌐 "}h1{padding-top:40px}
+body{background:var(--bg)}
+#bg{position:fixed;inset:0;z-index:-1;pointer-events:none;background:linear-gradient(135deg,#2a1f5c,#15264d,#0b3a47,#3b1d4e,#2a1f5c);background-size:400% 400%;animation:fluss 18s ease infinite}
+@keyframes fluss{0%,100%{background-position:0% 50%}50%{background-position:100% 50%}}
+@media(prefers-reduced-motion:reduce){#bg{animation:none}}
+.roll{border-radius:12px;margin:12px 0}
+.deck{border:1px solid var(--li);display:block;text-align:left;border-radius:16px;background:#141a33cc;padding:16px}.deck b{display:block;font-size:26px}.deck small{color:var(--mu)}
+#galerie.decks{grid-template-columns:repeat(auto-fill,minmax(230px,1fr))}
+h1{font-size:clamp(38px,7vw,72px);font-weight:800;text-align:center;letter-spacing:-1px}
+h1 b{background:linear-gradient(90deg,#ffcb05,#ff8a3d,#ffcb05);-webkit-background-clip:text;background-clip:text;color:transparent}
+h1+div,#info{text-align:center}.leiste{justify-content:center}.leiste input{max-width:420px}
+#faecher{display:flex;justify-content:center;height:250px;margin:10px 0 24px}
+#faecher button{width:150px;margin:0 -24px;transform:rotate(calc(var(--i)*8deg)) translateY(calc(var(--i)*var(--i)*9px))}
+#faecher button:hover{transform:translateY(-14px) scale(1.08);z-index:2}
+.karte{animation:rein .4s both}@keyframes rein{from{opacity:0;translate:0 20px}}
+.karte .bild,.kopf .bild{box-shadow:0 8px 20px #0009}
+.karte .bild::after,.kopf .bild::after{content:"";position:absolute;inset:0;background:linear-gradient(115deg,transparent 30%,#ff5fa255 42%,#ffe06655 50%,#5ce1ff55 58%,transparent 70%);background-size:300% 100%;background-position:100% 0;mix-blend-mode:screen;opacity:0;transition:.6s}
+.karte:hover .bild::after,.kopf .bild:hover::after{opacity:1;background-position:0 0}
+.deck{position:relative;overflow:hidden;padding:0;transition:transform .15s}.deck:hover{transform:translateY(-5px)}
+.art{display:block;height:130px;overflow:hidden;position:relative;background:linear-gradient(135deg,#3b4cca,#1b1147)}
+.art img{position:absolute;width:118%;left:-9%;top:-26%}
+.info{display:block;padding:12px 16px}.balken{display:block;height:7px;border-radius:9px;background:#ffffff1f;margin:6px 0;overflow:hidden}
+.balken i{display:block;height:100%;background:linear-gradient(90deg,#ff5f6d,#ffcb05,#5ee08a);background-size:200px 100%}
+@media(max-width:600px){#faecher{height:180px}#faecher button{width:100px;margin:0 -20px}}
+@media(prefers-reduced-motion:reduce){.karte{animation:none}}
+</style></head><body><div id="bg"></div><button id="sprache"></button>
+<main>
+<h1>TCG <b>Meta</b>-<span data-t="Analyse">Analyse</span></h1><div style="color:var(--mu);font-size:13px;opacity:.7">by Hullewa</div><p id="info"></p>
+<div id="faecher"></div>
+<div class="leiste"><select id="quelle"></select><input id="suche" placeholder="Karte suchen …">
+<button data-a="" class="an" data-t="Alle">Alle</button><button data-a="decks">Decks</button><button data-a="pokemon">Pokémon</button><button data-a="trainer" data-t="Trainer">Trainer</button><button data-a="energy" data-t="Energie">Energie</button></div>
+<div id="galerie"></div>
+<dialog id="dlg"><button id="zu">✕ <span data-t="Schließen">Schließen</span></button><div id="detail"></div></dialog>
+</main>
 <script src="daten.js"></script>
 <script>
 const $=id=>document.getElementById(id), esc=s=>String(s).replace(/[&<>"]/g,c=>`&#${c.charCodeAt(0)};`);
-const summe=l=>l.reduce((a,b)=>[a[0]+b[0],a[1]+b[1],a[2]+b[2]],[0,0,0]);
-const n=r=>r[0]+r[1]+r[2], wr=r=>n(r)?((r[0]+r[2]/3)/n(r)*100).toFixed(1)+' %':'–';
-const tab=(kopf,zeilen)=>`<table><tr>${kopf.map(k=>`<th>${k}</th>`).join('')}</tr>${zeilen.join('')}</table>`;
-let Q, karte, filter='';
-if(typeof DATEN==='undefined'||!Object.keys(DATEN).length) $('info').textContent='Keine Daten. Zuerst sammeln.py ausführen.';
-else{
-  $('quelle').innerHTML=Object.keys(DATEN).map(k=>`<option>${k}</option>`).join('');
-  $('quelle').onchange=start; $('suche').oninput=liste; start();
+const plus=(a,b)=>a.map((x,i)=>x+b[i]), n=r=>r[0]+r[1]+r[2];
+const wr=r=>n(r)?`<span class="${(r[0]+r[2]/3)/n(r)>=.5?'gut':'schlecht'}">${((r[0]+r[2]/3)/n(r)*100).toFixed(1)} %</span>`:'–';
+const tab=(kopf,z)=>`<div class="roll"><table><tr>${kopf.map(k=>`<th>${k}</th>`).join('')}</tr>${z.join('')}</table></div>`;
+const nm=k=>(sp==='de'&&Q.de?.[k])||k;
+function bild(k){
+  const [,set,nr]=(Q.bilder||{})[k]||[];
+  const url=`https://limitlesstcg.nyc3.cdn.digitaloceanspaces.com/tpci/${set}/${set}_${String(nr).padStart(3,'0')}_R_EN`;
+  return `<span class="bild">${esc(nm(k))}${set?`<img loading="lazy" alt="${esc(nm(k))}" src="${url}_SM.png" onerror="if(this.dataset.f)this.remove();else{this.dataset.f=1;this.src='${url}.png'}">`:''}</span>`;
 }
-function start(){Q=DATEN[$('quelle').value];karte=null;$('detail').innerHTML='';
-  $('info').textContent=`${Q.turniere.length} Turniere, ${Object.values(Q.decks).reduce((s,d)=>s+d.listen,0)} Decklisten`;liste()}
-function liste(){
-  const alle=Object.values(Q.decks).reduce((s,d)=>s+d.listen,0), such=$('suche').value.toLowerCase();
-  const l=Object.entries(Q.karten).filter(([k])=>k.toLowerCase().includes(such))
-    .map(([k,d])=>[k,Object.values(d).reduce((s,x)=>s+x.listen,0)]).sort((a,b)=>b[1]-a[1]).slice(0,100);
-  $('liste').innerHTML=tab(['Karte','In Listen'],l.map(([k,c])=>`<tr><td><a data-k="${esc(k)}">${esc(k)}</a></td><td>${(c/alle*100).toFixed(1)} %</td></tr>`));
-  $('liste').querySelectorAll('a').forEach(a=>a.onclick=()=>{karte=a.dataset.k;filter='';detail();scrollTo(0,0)});
+let Q, deck=null, art='', karte, filter='', sp='de';
+const EN={'Veränderung':'Change','Anteil am Feld':'Meta share','Offiziell':'Official','Winrate ohne Karte':'Win rate without card','Analyse':'Analysis','Alle':'All','Energie':'Energy','Schließen':'Close','Karte suchen …':'Search card …','Turniere':'tournaments','Decklisten':'decklists','der Listen':'of lists','Winrate mit Karte':'Win rate with card','Spiele':'matches','Listen':'Lists','Anteil':'Share','Ø Kopien':'Avg. copies','Alle Decks mit dieser Karte':'All decks with this card','Gegner':'Opponent','S / N / U':'W / L / T','Mit Karte':'With card','Ohne (Spiele)':'Without (matches)','Ohne Mirrors. Unentschieden zählt 1/3. Blass: unter 20 Spiele.':'Mirrors excluded. A tie counts 1/3. Faded: fewer than 20 matches.','Keine Daten vorhanden.':'No data available.','Online':'Online','Vor Ort':'In person'};
+const t=x=>sp==='en'?(EN[x]||x):x;
+try{sp=localStorage.getItem('sprache')||(navigator.language.startsWith('de')?'de':'en')}catch(e){}
+const url=new URLSearchParams(location.search).get('lang'); if(url==='de'||url==='en') sp=url;
+function sprache(){
+  document.documentElement.lang=sp;
+  document.querySelectorAll('[data-t]').forEach(e=>e.textContent=t(e.dataset.t));
+  $('suche').placeholder=t('Karte suchen …');
+  $('sprache').textContent=sp==='de'?'English':'Deutsch';
+  [...$('quelle').options].forEach(o=>o.textContent=t(o.value));
+  if(Q) start(); else $('info').textContent=t('Keine Daten vorhanden.');
+  if($('dlg').open) detail();
+}
+$('sprache').onclick=()=>{sp=sp==='de'?'en':'de';try{localStorage.setItem('sprache',sp)}catch(e){}sprache()};
+const listen=()=>Object.values(Q.decks).reduce((s,d)=>s+d.listen,0);
+function kurl(k){const [,set,nr]=(Q.bilder||{})[k]||[];return set?`https://limitlesstcg.nyc3.cdn.digitaloceanspaces.com/tpci/${set}/${set}_${String(nr).padStart(3,'0')}_R_EN_SM.png`:''}
+function leitkarte(d){
+  const w=d.toLowerCase().split(/[^a-z]+/).filter(x=>x.length>3);
+  return Object.entries(Q.karten).filter(([k,v])=>v[d]&&(Q.bilder||{})[k]?.[0]==='pokemon')
+    .map(([k,v])=>[k,(w.some(x=>k.toLowerCase().includes(x))?1e6:0)+v[d].kopien]).sort((a,b)=>b[1]-a[1])[0]?.[0];
+}
+function faecher(){
+  $('faecher').innerHTML=Object.entries(Q.karten).filter(([k])=>(Q.bilder||{})[k]?.[0]==='pokemon')
+    .map(([k,v])=>[k,Object.values(v).reduce((a,x)=>a+x.listen,0)]).sort((a,b)=>b[1]-a[1]).slice(0,5)
+    .map(([k],i)=>`<button class="karte" style="--i:${i-2};animation:none" data-k="${esc(k)}">${bild(k)}</button>`).join('');
+}
+function start(){Q=DATEN[$('quelle').value];faecher();$('info').textContent=`${Q.turniere.length} ${t('Turniere')} · ${listen()} ${t('Decklisten')}`;galerie()}
+function deckGesamt(d){return Object.entries(Q.decks[d].gegen).filter(([g])=>g!==d).map(x=>x[1]).reduce(plus,[0,0,0])}
+function galerie(){
+  $('galerie').classList.toggle('decks',art==='decks');
+  if(art==='decks'){
+    const s=$('suche').value.toLowerCase(), alle=listen();
+    $('galerie').innerHTML=Object.entries(Q.decks).filter(([d])=>d.toLowerCase().includes(s)).sort((a,b)=>b[1].listen-a[1].listen)
+      .map(([d,x])=>{const g=deckGesamt(d),k=leitkarte(d),u=k&&kurl(k),p=n(g)?(g[0]+g[2]/3)/n(g)*100:0;
+        return `<button class="deck" data-d="${esc(d)}"><span class="art">${u?`<img loading="lazy" alt="" src="${u}" onerror="this.remove()">`:''}</span><span class="info">${esc(d)}<b>${wr(g)}</b><span class="balken"><i style="width:${p}%"></i></span><small>${(x.listen/alle*100).toFixed(1)} % ${t('Anteil am Feld')} · ${n(g)} ${t('Spiele')}</small></span></button>`}).join('');
+    return;
+  }
+  const s=$('suche').value.toLowerCase(), alle=listen();
+  $('galerie').innerHTML=Object.entries(Q.karten)
+    .filter(([k])=>(k+' '+(Q.de?.[k]||'')).toLowerCase().includes(s)&&(!art||(Q.bilder||{})[k]?.[0]===art))
+    .map(([k,d])=>[k,Object.values(d).reduce((a,x)=>a+x.listen,0)]).sort((a,b)=>b[1]-a[1]).slice(0,120)
+    .map(([k,c])=>`<button class="karte" data-k="${esc(k)}">${bild(k)}<small>${(c/alle*100).toFixed(1)} % ${t('der Listen')}</small></button>`).join('');
 }
 function detail(){
-  const k=Q.karten[karte], decks=Object.keys(k).sort((a,b)=>k[b].listen-k[a].listen);
-  const wahl=filter?[filter]:decks, mit={}, gesamt={};
-  for(const d of wahl){
-    for(const [g,r] of Object.entries(Q.decks[d].gegen)) if(g!==d) gesamt[g]=summe([gesamt[g]||[0,0,0],r]);
-    for(const [g,r] of Object.entries(k[d].gegen)) if(g!==d) mit[g]=summe([mit[g]||[0,0,0],r]);
+  if(deck){
+    $('detail').innerHTML=`<h2>${esc(deck)}</h2><p>Winrate: <b>${wr(deckGesamt(deck))}</b></p>`
+     +tab(['Gegner','S / N / U','Winrate'].map(t),Object.entries(Q.decks[deck].gegen).filter(([g])=>g!==deck).sort((a,b)=>n(b[1])-n(a[1])).map(([g,r])=>`<tr class="${n(r)<20?'wenig':''}"><td>${esc(g)}</td><td>${r.join(' / ')}</td><td>${wr(r)}</td></tr>`));
+    return;
   }
-  const zeilen=Object.entries(mit).sort((a,b)=>n(b[1])-n(a[1])).map(([g,r])=>{
-    const ohne=gesamt[g].map((x,i)=>x-r[i]);
-    return `<tr class="${n(r)<20?'wenig':''}"><td>${esc(g)}</td><td>${r.join(' / ')}</td><td>${wr(r)}</td><td>${wr(ohne)} (${n(ohne)})</td></tr>`});
-  $('detail').innerHTML=`<h2>${esc(karte)}</h2>`
-   +tab(['Deck','Listen','Anteil im Deck','Ø Kopien'],decks.map(d=>`<tr><td>${esc(d)}</td><td>${k[d].listen}</td><td>${(k[d].listen/Q.decks[d].listen*100).toFixed(0)} %</td><td>${(k[d].kopien/k[d].listen).toFixed(2)}</td></tr>`))
-   +`<select id="df"><option value="">Alle Decks mit dieser Karte</option>${decks.map(d=>`<option ${d===filter?'selected':''}>${esc(d)}</option>`).join('')}</select>`
-   +tab(['Gegner','S / N / U','Winrate mit Karte','ohne Karte (Spiele)'],zeilen)
-   +'<p>Ohne Mirrors. Unentschieden zählt 1/3. Blasse Zeilen: unter 20 Spiele.</p>';
+  const k=Q.karten[karte], decks=Object.keys(k).sort((a,b)=>k[b].listen-k[a].listen), mit={}, alle={};
+  for(const d of filter?[filter]:decks)
+    for(const [quelle,ziel] of [[k[d].gegen,mit],[Q.decks[d].gegen,alle]])
+      for(const [g,r] of Object.entries(quelle)) if(g!==d) ziel[g]=plus(ziel[g]||[0,0,0],r);
+  const gesamt=Object.values(mit).reduce(plus,[0,0,0]);
+  const rest=Object.values(alle).reduce(plus,[0,0,0]).map((x,i)=>x-gesamt[i]);
+  const q=r=>(r[0]+r[2]/3)/n(r)*100;
+  const diff=(a,b)=>n(a)&&n(b)?`<b class="${q(a)>=q(b)?'gut':'schlecht'}">${q(a)>=q(b)?'▲ +':'▼ '}${(q(a)-q(b)).toFixed(1)}</b>`:'–';
+  $('detail').innerHTML=`<div class="kopf">${bild(karte)}<div><h2>${esc(nm(karte))}</h2><p>${t('Winrate mit Karte')}: <b>${wr(gesamt)}</b> (${n(gesamt)} ${t('Spiele')})<br>${t('Winrate ohne Karte')}: <b>${wr(rest)}</b> (${n(rest)}) · ${diff(gesamt,rest)}</p>`
+   +tab(['Deck','Listen','Anteil','Ø Kopien'].map(t),decks.slice(0,10).map(d=>`<tr><td>${esc(d)}</td><td>${k[d].listen}</td><td>${(k[d].listen/Q.decks[d].listen*100).toFixed(0)} %</td><td>${(k[d].kopien/k[d].listen).toFixed(1)}</td></tr>`))
+   +`</div></div><h3>Matchups</h3><select id="df"><option value="">${t('Alle Decks mit dieser Karte')}</option>${decks.map(d=>`<option ${d===filter?'selected':''}>${esc(d)}</option>`).join('')}</select>`
+   +tab(['Gegner','S / N / U','Mit Karte','Ohne (Spiele)','Veränderung'].map(t),Object.entries(mit).sort((a,b)=>n(b[1])-n(a[1])).map(([g,r])=>{
+      const ohne=alle[g].map((x,i)=>x-r[i]);
+      return `<tr class="${n(r)<20?'wenig':''}"><td>${esc(g)}</td><td>${r.join(' / ')}</td><td>${wr(r)}</td><td>${wr(ohne)} (${n(ohne)})</td><td>${diff(r,ohne)}</td></tr>`}))
+   +`<p>${t('Ohne Mirrors. Unentschieden zählt 1/3. Blass: unter 20 Spiele.')}</p>`;
   $('df').onchange=e=>{filter=e.target.value;detail()};
 }
-</script></html>
+if(typeof DATEN==='undefined'||!Object.keys(DATEN).length) sprache();
+else{
+  $('quelle').innerHTML=Object.keys(DATEN).map(k=>`<option>${k}</option>`).join('');
+  $('quelle').onchange=start; $('suche').oninput=galerie;
+  document.querySelectorAll('[data-a]').forEach(b=>b.onclick=()=>{art=b.dataset.a;document.querySelectorAll('[data-a]').forEach(x=>x.classList.toggle('an',x===b));galerie()});
+  $('galerie').onclick=$('faecher').onclick=e=>{const b=e.target.closest('[data-k],[data-d]');if(b){karte=b.dataset.k;deck=b.dataset.d||null;filter='';detail();$('dlg').showModal()}};
+  $('zu').onclick=()=>$('dlg').close();
+  Q=DATEN[$('quelle').value];
+  sprache();
+}
+</script></body></html>

@@ -55,6 +55,7 @@ while genutzt < anzahl and seite <= 20:
                     name = k["name"]
                     if art == "pokemon": name += f" ({k.get('set')} {k.get('number')})"
                     karten[name] = karten.get(name, 0) + k["count"]
+                    q.setdefault("bilder", {})[name] = [art, k.get("set"), k.get("number")]
             spieler[s["player"]] = (deck, karten)
             d = q["decks"].setdefault(deck, {"listen": 0, "gegen": {}})
             d["listen"] += 1
@@ -75,6 +76,41 @@ while genutzt < anzahl and seite <= 20:
                     add(q["karten"][name][deck]["gegen"], gegner, i)
         genutzt += 1
         print(f"{genutzt}/{anzahl} {t['name']}")
+
+def dex(pfad):
+    datei = CACHE / ("dex" + pfad.replace("/", "_") + ".json")
+    if datei.exists():
+        return json.loads(datei.read_text("utf-8"))
+    req = urllib.request.Request("https://api.tcgdex.net/v2" + pfad, headers={"User-Agent": "meta-analyse/0.1"})
+    with urllib.request.urlopen(req, timeout=30) as r:
+        daten = json.load(r)
+    datei.write_text(json.dumps(daten), "utf-8")
+    return daten
+
+def deutsche_namen():
+    offen = {b[1] for q in quellen.values() for b in q.get("bilder", {}).values() if b[1]}
+    namen = {}
+    for satz in reversed(dex("/en/sets")):  # neueste zuerst
+        if not offen: break
+        try:
+            code = (dex("/en/sets/" + satz["id"]).get("abbreviation") or {}).get("official")
+            if code not in offen: continue
+            for k in dex("/de/sets/" + satz["id"])["cards"]:
+                namen[(code, str(k["localId"]).lstrip("0"))] = k["name"]
+            offen.discard(code)
+        except Exception as e:
+            print("Übersprungen:", satz["id"], e)
+    for q in quellen.values():
+        q["de"] = {}
+        for key, (art, code, nr) in q.get("bilder", {}).items():
+            n = namen.get((code, str(nr).lstrip("0")))
+            if n: q["de"][key] = f"{n} ({code} {nr})" if art == "pokemon" else n
+        print(f"Deutsche Namen: {len(q['de'])} von {len(q.get('bilder', {}))}")
+
+try:
+    deutsche_namen()
+except Exception as e:
+    print("Keine deutschen Namen:", e)
 
 Path("daten.js").write_text("const DATEN = " + json.dumps(quellen, ensure_ascii=False) + ";", "utf-8")
 print("Fertig: index.html im Browser öffnen.")
