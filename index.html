@@ -42,13 +42,15 @@ h1+div,#info{text-align:center}.leiste{justify-content:center}.leiste input{max-
 .balken i{display:block;height:100%;background:linear-gradient(90deg,#ff5f6d,#ffcb05,#5ee08a);background-size:200px 100%}
 @media(max-width:600px){#faecher{height:180px}#faecher button{width:100px;margin:0 -20px}}
 @media(prefers-reduced-motion:reduce){.karte{animation:none}}
+#galerie.turniere{display:block}.zeile{display:block;width:100%;text-align:left;border-radius:12px;margin:6px 0}
+.anz{position:absolute;right:4px;bottom:4px;background:#000d;border-radius:99px;padding:2px 9px;font-weight:800}.liste{display:grid;grid-template-columns:repeat(auto-fill,minmax(100px,1fr));gap:8px}.liste .bild{font-size:12px}.liste span span{position:relative;display:block}
 </style></head><body><div id="bg"></div><button id="sprache"></button>
 <main>
 <h1>TCG <b>Meta</b>-<span data-t="Analyse">Analyse</span></h1><div style="color:var(--mu);font-size:13px;opacity:.7">by Hullewa</div><p id="info"></p>
 <div id="faecher"></div>
-<div class="leiste"><select id="quelle"></select><input id="suche" placeholder="Karte suchen …">
+<div class="leiste"><select id="quelle"></select><button id="meta" hidden></button><button data-a="turniere">🏆 <span data-t="Turniere">Turniere</span></button><input id="suche" placeholder="Karte suchen …">
 <button data-a="" class="an" data-t="Alle">Alle</button><button data-a="decks">Decks</button><button data-a="pokemon">Pokémon</button><button data-a="trainer" data-t="Trainer">Trainer</button><button data-a="energy" data-t="Energie">Energie</button></div>
-<div id="galerie"></div>
+<div id="galerie"></div><p style="text-align:center;color:var(--mu);font-size:12px">Data: <a style="color:inherit" href="https://limitlesstcg.com">Limitless TCG</a> · TCGdex</p><p style="text-align:center"><button id="mehr" data-t="Mehr anzeigen">Mehr anzeigen</button></p>
 <dialog id="dlg"><button id="zu">✕ <span data-t="Schließen">Schließen</span></button><div id="detail"></div></dialog>
 </main>
 <script src="daten.js"></script>
@@ -59,12 +61,13 @@ const wr=r=>n(r)?`<span class="${(r[0]+r[2]/3)/n(r)>=.5?'gut':'schlecht'}">${((r
 const tab=(kopf,z)=>`<div class="roll"><table><tr>${kopf.map(k=>`<th>${k}</th>`).join('')}</tr>${z.join('')}</table></div>`;
 const nm=k=>(sp==='de'&&Q.de?.[k])||k;
 function bild(k){
+  if(Q.img?.[k]) return `<span class="bild">${esc(nm(k))}<img loading="lazy" alt="" src="${Q.img[k]}" onerror="this.remove()"></span>`;
   const [,set,nr]=(Q.bilder||{})[k]||[];
   const url=`https://limitlesstcg.nyc3.cdn.digitaloceanspaces.com/tpci/${set}/${set}_${String(nr).padStart(3,'0')}_R_EN`;
   return `<span class="bild">${esc(nm(k))}${set?`<img loading="lazy" alt="${esc(nm(k))}" src="${url}_SM.png" onerror="if(this.dataset.f)this.remove();else{this.dataset.f=1;this.src='${url}.png'}">`:''}</span>`;
 }
-let Q, deck=null, art='', karte, filter='', sp='de';
-const EN={'Veränderung':'Change','Anteil am Feld':'Meta share','Offiziell':'Official','Winrate ohne Karte':'Win rate without card','Analyse':'Analysis','Alle':'All','Energie':'Energy','Schließen':'Close','Karte suchen …':'Search card …','Turniere':'tournaments','Decklisten':'decklists','der Listen':'of lists','Winrate mit Karte':'Win rate with card','Spiele':'matches','Listen':'Lists','Anteil':'Share','Ø Kopien':'Avg. copies','Alle Decks mit dieser Karte':'All decks with this card','Gegner':'Opponent','S / N / U':'W / L / T','Mit Karte':'With card','Ohne (Spiele)':'Without (matches)','Ohne Mirrors. Unentschieden zählt 1/3. Blass: unter 20 Spiele.':'Mirrors excluded. A tie counts 1/3. Faded: fewer than 20 matches.','Keine Daten vorhanden.':'No data available.','Online':'Online','Vor Ort':'In person'};
+let nurDE=false, max=120, ev=null, dl=null, Q, deck=null, art='', karte, filter='', sp='de';
+const EN={'Bei uns schon spielbar':'Already playable here','Japan: alle Listen':'Japan: all lists','keine Matchdaten, daher keine Winrates':'no match data, so no win rates','Mehr anzeigen':'Show more','Platz':'Place','Spieler':'Player','Bilanz':'Record','Decklisten ansehen':'View decklists','Liste kopieren':'Copy list','Kopiert':'Copied','In keiner erfassten Liste gespielt.':'Not played in any recorded list.','Veränderung':'Change','Anteil am Feld':'Meta share','Offiziell':'Official','Winrate ohne Karte':'Win rate without card','Analyse':'Analysis','Alle':'All','Energie':'Energy','Schließen':'Close','Karte suchen …':'Search card …','Turniere':'tournaments','Decklisten':'decklists','der Listen':'of lists','Winrate mit Karte':'Win rate with card','Spiele':'matches','Listen':'Lists','Anteil':'Share','Ø Kopien':'Avg. copies','Alle Decks mit dieser Karte':'All decks with this card','Gegner':'Opponent','S / N / U':'W / L / T','Mit Karte':'With card','Ohne (Spiele)':'Without (matches)','Ohne Mirrors. Unentschieden zählt 1/3. Blass: unter 20 Spiele.':'Mirrors excluded. A tie counts 1/3. Faded: fewer than 20 matches.','Keine Daten vorhanden.':'No data available.','Online':'Online','Vor Ort':'In person'};
 const t=x=>sp==='en'?(EN[x]||x):x;
 try{sp=localStorage.getItem('sprache')||(navigator.language.startsWith('de')?'de':'en')}catch(e){}
 const url=new URLSearchParams(location.search).get('lang'); if(url==='de'||url==='en') sp=url;
@@ -90,10 +93,21 @@ function faecher(){
     .map(([k,v])=>[k,Object.values(v).reduce((a,x)=>a+x.listen,0)]).sort((a,b)=>b[1]-a[1]).slice(0,5)
     .map(([k],i)=>`<button class="karte" style="--i:${i-2};animation:none" data-k="${esc(k)}">${bild(k)}</button>`).join('');
 }
-function start(){Q=DATEN[$('quelle').value];faecher();$('info').textContent=`${Q.turniere.length} ${t('Turniere')} · ${listen()} ${t('Decklisten')}`;galerie()}
+function start(){
+  const cl=$('quelle').value==='City League';
+  $('meta').hidden=!(cl&&DATEN['City League DE']);
+  $('meta').textContent=nurDE?'🇩🇪 '+t('Bei uns schon spielbar'):'🇯🇵 '+t('Japan: alle Listen');
+  Q=DATEN[cl&&nurDE&&DATEN['City League DE']?'City League DE':$('quelle').value];faecher();$('info').textContent=`${Q.turniere.length} ${t('Turniere')} · ${listen()} ${t('Decklisten')}${$('quelle').value==='Offiziell'?' · Top 16 · '+t('keine Matchdaten, daher keine Winrates'):''}${$('quelle').value==='City League'?' · Japan, Top 8 · '+t('keine Matchdaten, daher keine Winrates'):''}`;galerie()}
 function deckGesamt(d){return Object.entries(Q.decks[d].gegen).filter(([g])=>g!==d).map(x=>x[1]).reduce(plus,[0,0,0])}
 function galerie(){
   $('galerie').classList.toggle('decks',art==='decks');
+  $('galerie').classList.toggle('turniere',art==='turniere'); $('mehr').hidden=true;
+  if(art==='turniere'){
+    const s=$('suche').value.toLowerCase();
+    $('galerie').innerHTML=Q.turniere.map((e,i)=>[e,i]).filter(([e])=>e[0].toLowerCase().includes(s)).sort((a,b)=>b[0][1].localeCompare(a[0][1]))
+      .map(([e,i])=>`<button class="zeile" data-e="${i}">${e[1]} · <b>${esc(e[0])}</b> · ${e[2]} ${t('Spieler')}</button>`).join('');
+    return;
+  }
   if(art==='decks'){
     const s=$('suche').value.toLowerCase(), alle=listen();
     $('galerie').innerHTML=Object.entries(Q.decks).filter(([d])=>d.toLowerCase().includes(s)).sort((a,b)=>b[1].listen-a[1].listen)
@@ -102,14 +116,27 @@ function galerie(){
     return;
   }
   const s=$('suche').value.toLowerCase(), alle=listen();
-  $('galerie').innerHTML=Object.entries(Q.karten)
+  const treffer=Object.entries(Q.karten)
     .filter(([k])=>(k+' '+(Q.de?.[k]||'')).toLowerCase().includes(s)&&(!art||(Q.bilder||{})[k]?.[0]===art))
-    .map(([k,d])=>[k,Object.values(d).reduce((a,x)=>a+x.listen,0)]).sort((a,b)=>b[1]-a[1]).slice(0,120)
-    .map(([k,c])=>`<button class="karte" data-k="${esc(k)}">${bild(k)}<small>${(c/alle*100).toFixed(1)} % ${t('der Listen')}</small></button>`).join('');
+    .map(([k,d])=>[k,Object.values(d).reduce((a,x)=>a+x.listen,0)]).sort((a,b)=>b[1]-a[1]||a[0].localeCompare(b[0]));
+  $('mehr').hidden=treffer.length<=max;
+  $('galerie').innerHTML=treffer.slice(0,max).map(([k,c])=>`<button class="karte" data-k="${esc(k)}">${bild(k)}<small>${(c/alle*100).toFixed(1)} % ${t('der Listen')}</small></button>`).join('');
 }
+const platz=(rows)=>tab(['Platz','Spieler','Deck','Bilanz'].map(t),rows.map(([e,i])=>{const p=Q.turniere[e][3][i];return `<tr data-l="${e}.${i}" style="cursor:pointer"><td>${p[0]??'–'}</td><td><a>${esc(p[1])}</a></td><td>${esc(p[3])}</td><td>${n(p[2])?p[2].join(' / '):'–'}</td></tr>`}));
 function detail(){
+  if(dl){
+    const p=Q.turniere[dl[0]][3][dl[1]];
+    $('detail').innerHTML=`<h2>${esc(p[3])}</h2><p>${esc(p[1])} · ${esc(Q.turniere[dl[0]][0])} · ${p[2].join(' / ')}</p><p><button id="kopie">${t('Liste kopieren')}</button></p><div class="liste">${p[4].map(([c,k])=>`<span><span>${bild(k)}<b class="anz">${c}</b></span></span>`).join('')}</div>`;
+    $('kopie').onclick=()=>navigator.clipboard.writeText(p[4].map(([c,k])=>{const b=Q.bilder[k]||[];return `${c} ${k.replace(/ \([^()]*\)$/,'')} ${b[1]||''} ${b[2]||''}`}).join('\n')).then(()=>$('kopie').textContent=t('Kopiert'));
+    return;
+  }
+  if(ev!==null){
+    const e=Q.turniere[ev];
+    $('detail').innerHTML=`<h2>${esc(e[0])}</h2>`+platz((e[3]||[]).map((_,i)=>[ev,i]));
+    return;
+  }
   if(deck){
-    $('detail').innerHTML=`<h2>${esc(deck)}</h2><p>Winrate: <b>${wr(deckGesamt(deck))}</b></p>`
+    $('detail').innerHTML=`<h2>${esc(deck)}</h2><h3>${t('Decklisten ansehen')}</h3>`+platz(Q.turniere.flatMap((e,x)=>(e[3]||[]).map((p,i)=>[x,i]).filter(([x,i])=>Q.turniere[x][3][i][3]===deck)).slice(-15).reverse())+`<p>Winrate: <b>${wr(deckGesamt(deck))}</b></p>`
      +tab(['Gegner','S / N / U','Winrate'].map(t),Object.entries(Q.decks[deck].gegen).filter(([g])=>g!==deck).sort((a,b)=>n(b[1])-n(a[1])).map(([g,r])=>`<tr class="${n(r)<20?'wenig':''}"><td>${esc(g)}</td><td>${r.join(' / ')}</td><td>${wr(r)}</td></tr>`));
     return;
   }
@@ -121,7 +148,7 @@ function detail(){
   const rest=Object.values(alle).reduce(plus,[0,0,0]).map((x,i)=>x-gesamt[i]);
   const q=r=>(r[0]+r[2]/3)/n(r)*100;
   const diff=(a,b)=>n(a)&&n(b)?`<b class="${q(a)>=q(b)?'gut':'schlecht'}">${q(a)>=q(b)?'▲ +':'▼ '}${(q(a)-q(b)).toFixed(1)}</b>`:'–';
-  $('detail').innerHTML=`<div class="kopf">${bild(karte)}<div><h2>${esc(nm(karte))}</h2><p>${t('Winrate mit Karte')}: <b>${wr(gesamt)}</b> (${n(gesamt)} ${t('Spiele')})<br>${t('Winrate ohne Karte')}: <b>${wr(rest)}</b> (${n(rest)}) · ${diff(gesamt,rest)}</p>`
+  $('detail').innerHTML=(decks.length?'':`<p><b>${t('In keiner erfassten Liste gespielt.')}</b></p>`)+`<div class="kopf">${bild(karte)}<div><h2>${esc(nm(karte))}</h2><p>${t('Winrate mit Karte')}: <b>${wr(gesamt)}</b> (${n(gesamt)} ${t('Spiele')})<br>${t('Winrate ohne Karte')}: <b>${wr(rest)}</b> (${n(rest)}) · ${diff(gesamt,rest)}</p>`
    +tab(['Deck','Listen','Anteil','Ø Kopien'].map(t),decks.slice(0,10).map(d=>`<tr><td>${esc(d)}</td><td>${k[d].listen}</td><td>${(k[d].listen/Q.decks[d].listen*100).toFixed(0)} %</td><td>${(k[d].kopien/k[d].listen).toFixed(1)}</td></tr>`))
    +`</div></div><h3>Matchups</h3><select id="df"><option value="">${t('Alle Decks mit dieser Karte')}</option>${decks.map(d=>`<option ${d===filter?'selected':''}>${esc(d)}</option>`).join('')}</select>`
    +tab(['Gegner','S / N / U','Mit Karte','Ohne (Spiele)','Veränderung'].map(t),Object.entries(mit).sort((a,b)=>n(b[1])-n(a[1])).map(([g,r])=>{
@@ -132,10 +159,13 @@ function detail(){
 }
 if(typeof DATEN==='undefined'||!Object.keys(DATEN).length) sprache();
 else{
-  $('quelle').innerHTML=Object.keys(DATEN).map(k=>`<option>${k}</option>`).join('');
+  $('quelle').innerHTML=Object.keys(DATEN).filter(k=>k!=='City League DE').map(k=>`<option>${k}</option>`).join('');
   $('quelle').onchange=start; $('suche').oninput=galerie;
   document.querySelectorAll('[data-a]').forEach(b=>b.onclick=()=>{art=b.dataset.a;document.querySelectorAll('[data-a]').forEach(x=>x.classList.toggle('an',x===b));galerie()});
-  $('galerie').onclick=$('faecher').onclick=e=>{const b=e.target.closest('[data-k],[data-d]');if(b){karte=b.dataset.k;deck=b.dataset.d||null;filter='';detail();$('dlg').showModal()}};
+  $('galerie').onclick=$('faecher').onclick=e=>{const b=e.target.closest('[data-k],[data-d],[data-e]');if(b){karte=b.dataset.k;deck=b.dataset.d||null;ev=b.dataset.e??null;dl=null;filter='';detail();$('dlg').showModal()}};
+  $('detail').onclick=e=>{const z=e.target.closest('[data-l]');if(z){dl=z.dataset.l.split('.').map(Number);detail();$('dlg').scrollTop=0}};
+  $('mehr').onclick=()=>{max+=240;galerie()};
+  $('meta').onclick=()=>{nurDE=!nurDE;max=120;start()};
   $('zu').onclick=()=>$('dlg').close();
   Q=DATEN[$('quelle').value];
   sprache();

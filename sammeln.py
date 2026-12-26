@@ -1,6 +1,7 @@
 """Lädt Turniere von Limitless und schreibt daten.js. Aufruf: python sammeln.py [Anzahl] [Mindestspieler]"""
-import calendar, json, sys, time, urllib.request, urllib.error
+import calendar, html, json, re, sys, time, urllib.request, urllib.error
 from pathlib import Path
+from html.parser import HTMLParser
 
 API = "https://play.limitlesstcg.com/api"
 CACHE = Path("cache"); CACHE.mkdir(exist_ok=True)
@@ -25,6 +26,49 @@ def get(pfad, cache=True):
 def add(ziel, key, i):
     ziel.setdefault(key, [0, 0, 0])[i] += 1
 
+def verarbeite(q, standings, pairings):
+    top = []
+    for s in sorted(standings, key=lambda x: x.get("placing") or 10**6):
+        if len(top) == 16: break
+        if not s.get("deck") or not s.get("decklist"): continue
+        liste = []
+        for art in ("pokemon", "trainer", "energy"):
+            for k in s["decklist"].get(art) or []:
+                name = f"{k['name']} ({k.get('set')} {k.get('number')})" if art == "pokemon" else k["name"]
+                liste.append([k["count"], name])
+        rec = s.get("record") or {}
+        top.append([s.get("placing"), s.get("name") or s["player"], [rec.get("wins", 0), rec.get("losses", 0), rec.get("ties", 0)], s["deck"]["name"], liste])
+    q["turniere"][-1].append(top)
+    spieler = {}
+    for s in standings:
+        if not s.get("deck") or not s.get("decklist"): continue
+        deck = s["deck"]["name"]
+        karten = {}
+        for art in ("pokemon", "trainer", "energy"):
+            for k in s["decklist"].get(art) or []:
+                name = k["name"]
+                if art == "pokemon": name += f" ({k.get('set')} {k.get('number')})"
+                karten[name] = karten.get(name, 0) + k["count"]
+                q.setdefault("bilder", {})[name] = [art, k.get("set"), k.get("number")]
+        spieler[s["player"]] = (deck, karten)
+        d = q["decks"].setdefault(deck, {"listen": 0, "gegen": {}})
+        d["listen"] += 1
+        for name, n in karten.items():
+            k = q["karten"].setdefault(name, {}).setdefault(deck, {"listen": 0, "kopien": 0, "gegen": {}})
+            k["listen"] += 1; k["kopien"] += n
+    for m in pairings:
+        a, b, sieger = m.get("player1"), m.get("player2"), str(m.get("winner"))
+        if a not in spieler or b not in spieler: continue
+        for ich, er in ((a, b), (b, a)):
+            deck, karten = spieler[ich]
+            gegner = spieler[er][0]
+            if sieger == ich: i = 0
+            elif sieger == "0": i = 2
+            else: i = 1
+            add(q["decks"][deck]["gegen"], gegner, i)
+            for name in karten:
+                add(q["karten"][name][deck]["gegen"], gegner, i)
+
 anzahl = int(sys.argv[1]) if len(sys.argv) > 1 else 40
 minimum = int(sys.argv[2]) if len(sys.argv) > 2 else 50
 quellen, seite = {}, 1
@@ -45,37 +89,153 @@ while genutzt < anzahl and seite <= 20:
         q = quellen.setdefault("Online" if info.get("isOnline") else "Vor Ort",
                                {"turniere": [], "decks": {}, "karten": {}})
         q["turniere"].append([t["name"], t["date"][:10], t["players"]])
-        spieler = {}
-        for s in standings:
-            if not s.get("deck") or not s.get("decklist"): continue
-            deck = s["deck"]["name"]
-            karten = {}
-            for art in ("pokemon", "trainer", "energy"):
-                for k in s["decklist"].get(art) or []:
-                    name = k["name"]
-                    if art == "pokemon": name += f" ({k.get('set')} {k.get('number')})"
-                    karten[name] = karten.get(name, 0) + k["count"]
-                    q.setdefault("bilder", {})[name] = [art, k.get("set"), k.get("number")]
-            spieler[s["player"]] = (deck, karten)
-            d = q["decks"].setdefault(deck, {"listen": 0, "gegen": {}})
-            d["listen"] += 1
-            for name, n in karten.items():
-                k = q["karten"].setdefault(name, {}).setdefault(deck, {"listen": 0, "kopien": 0, "gegen": {}})
-                k["listen"] += 1; k["kopien"] += n
-        for m in pairings:
-            a, b, sieger = m.get("player1"), m.get("player2"), str(m.get("winner"))
-            if a not in spieler or b not in spieler: continue
-            for ich, er in ((a, b), (b, a)):
-                deck, karten = spieler[ich]
-                gegner = spieler[er][0]
-                if sieger == ich: i = 0
-                elif sieger == "0": i = 2
-                else: i = 1
-                add(q["decks"][deck]["gegen"], gegner, i)
-                for name in karten:
-                    add(q["karten"][name][deck]["gegen"], gegner, i)
+        verarbeite(q, standings, pairings)
         genutzt += 1
         print(f"{genutzt}/{anzahl} {t['name']}")
+
+# City Leagues (Japan): öffentliche Seiten von limitlesstcg.com, bewusst langsam abgerufen
+CITY_TAGE, CITY_PLAETZE = 61, 8
+
+def seite_laden(url, cache=True):
+    datei = CACHE / ("html_" + re.sub(r"\W+", "_", url) + ".html")
+    if cache and datei.exists():
+        return datei.read_text("utf-8")
+    req = urllib.request.Request(url, headers={"User-Agent": "meta-analyse/0.2 (privates Analyseprojekt)"})
+    with urllib.request.urlopen(req, timeout=30) as r:
+        text = r.read().decode("utf-8")
+    datei.write_text(text, "utf-8")
+    time.sleep(2)
+    return text
+
+class Decklisten(HTMLParser):
+    """Liest Links auf /cards/SET/NR mit Text 'Anzahl Name' und die Überschriften Pokémon/Trainer/Energy."""
+    def __init__(self):
+        super().__init__()
+        self.art, self.link, self.text = None, None, []
+        self.liste = {"pokemon": [], "trainer": [], "energy": []}
+    def handle_starttag(self, tag, attrs):
+        m = tag == "a" and re.search(r"/cards/([A-Z0-9-]+)/(\w+)$", dict(attrs).get("href") or "")
+        if m: self.link, self.text = m.groups(), []
+    def handle_data(self, data):
+        kopf = re.match(r"\s*(Pok.mon|Trainer|Energy)\s*\(\d+\)", data)
+        if kopf: self.art = {"T": "trainer", "E": "energy"}.get(kopf[1][0], "pokemon")
+        if self.link: self.text.append(data.strip())
+    def handle_endtag(self, tag):
+        if tag != "a" or not self.link: return
+        m = re.match(r"(\d+)\s+(.+)", " ".join(x for x in self.text if x))
+        if m and self.art:
+            self.liste[self.art].append({"count": int(m[1]), "name": m[2], "set": self.link[0], "number": self.link[1]})
+        self.link = None
+
+def city_leagues():
+    basis = "https://limitlesstcg.com"
+    grenze = time.strftime("%Y-%m-%d", time.gmtime(time.time() - CITY_TAGE * 86400))
+    ids = []
+    for nr in range(1, 61):
+        uebersicht = seite_laden(f"{basis}/tournaments/jp?page={nr}", cache=False)
+        aktuell = []
+        for zeile in re.findall(r"<tr.*?</tr>", uebersicht, re.S):
+            tid = re.search(r"/tournaments/jp/(\d+)", zeile)
+            d = re.search(r"\b(\d{1,2} [A-Z][a-z]{2} \d{2})\b", re.sub("<.*?>", " ", zeile))
+            if tid and d and time.strftime("%Y-%m-%d", time.strptime(d[1], "%d %b %y")) >= grenze:
+                aktuell.append(tid[1])
+        if not aktuell: break
+        ids += [i for i in aktuell if i not in ids]
+    print("City Leagues im Zeitraum:", len(ids))
+    for tid in ids:
+      try:
+        text = seite_laden(f"{basis}/tournaments/jp/{tid}")
+        titel = re.search(r"<title>(.*?)\s*[–|-]\s*Limitless", text, re.S)
+        standings = []
+        for zeile in re.findall(r"<tr.*?</tr>", text, re.S):
+            liste = re.search(r"/decks/list/jp/(\d+)", zeile)
+            platz = re.search(r"<td[^>]*>\s*(\d+)", zeile)
+            if not liste or not platz or int(platz[1]) > CITY_PLAETZE: continue
+            spieler = re.search(r"/players/jp/\d+[^>]*>(.*?)</a>", zeile, re.S)
+            deck = " ".join(re.findall(r'alt="([^"]+)"', zeile)).replace("-", " ").title() or "Andere"
+            p = Decklisten()
+            p.feed(seite_laden(f"{basis}/decks/list/jp/{liste[1]}"))
+            if not p.liste["pokemon"]: continue
+            name = html.unescape(re.sub("<.*?>", "", spieler[1])).strip() if spieler else "?"
+            standings.append({"player": liste[1] + platz[1], "name": name, "placing": int(platz[1]),
+                              "deck": {"name": deck}, "decklist": p.liste})
+        if not standings: continue
+        datum = re.search(r"(\d+)(?:st|nd|rd|th) (\w+) (\d{4})", text)
+        tag = time.strftime("%Y-%m-%d", time.strptime(" ".join(datum.groups()), "%d %B %Y")) if datum else "?"
+        q = quellen.setdefault("City League", {"turniere": [], "decks": {}, "karten": {}})
+        q["turniere"].append([html.unescape(titel[1]).strip() if titel else "City League " + tid, tag, len(standings)])
+        verarbeite(q, standings, [])
+        # Variante nur mit Sets, die schon in den Online-Listen (internationale Karten) vorkommen
+        bekannt = {b[1] for b in quellen.get("Online", {}).get("bilder", {}).values()}
+        hier = [x for x in standings if all(k["set"] in bekannt for l in x["decklist"].values() for k in l)]
+        if hier:
+            q2 = quellen.setdefault("City League DE", {"turniere": [], "decks": {}, "karten": {}})
+            q2["turniere"].append([q["turniere"][-1][0], tag, len(hier)])
+            verarbeite(q2, hier, [])
+        print("City League", tid, len(standings), "Listen")
+      except Exception as e:
+        print("Übersprungen:", tid, e)
+
+try:
+    city_leagues()
+except Exception as e:
+    print("City Leagues fehlen:", e)
+
+# Offizielle Turniere (Regionals, Internationals, Worlds) von limitlesstcg.com, nur Standard, Masters
+OFFIZIELL_TAGE, OFFIZIELL_PLAETZE = 61, 16
+
+def offizielle_turniere():
+    basis = "https://limitlesstcg.com"
+    grenze = time.strftime("%Y-%m-%d", time.gmtime(time.time() - OFFIZIELL_TAGE * 86400))
+    gefunden = []
+    for nr in range(1, 6):
+        seite, neu = seite_laden(f"{basis}/tournaments?page={nr}", cache=False), 0
+        for zeile in re.findall(r"<tr.*?</tr>", seite, re.S):
+            tid = re.search(r"/tournaments/(\d+)", zeile)
+            d = re.search(r"\b(\d{1,2} [A-Z][a-z]{2} \d{2})\b", re.sub("<.*?>", " ", zeile))
+            if not tid or not d: continue
+            tag = time.strftime("%Y-%m-%d", time.strptime(d[1], "%d %b %y"))
+            if tag < grenze: continue
+            neu += 1
+            if "standard-jp" not in zeile and "standard" in zeile:
+                name = re.search(r"/tournaments/\d+[^>]*>(.*?)</a>", zeile, re.S)
+                gefunden.append((tid[1], tag, html.unescape(re.sub("<.*?>", "", name[1])).strip() if name else tid[1]))
+        if not neu: break
+    print("Offizielle Turniere im Zeitraum:", len(gefunden))
+    for tid, tag, name in gefunden:
+        try:
+            standings = []
+            for zeile in re.findall(r"<tr.*?</tr>", seite_laden(f"{basis}/tournaments/{tid}"), re.S):
+                liste = re.search(r"/decks/list/(\d+)", zeile)
+                platz = re.search(r"<td[^>]*>\s*(\d+)", zeile)
+                if not liste or not platz or int(platz[1]) > OFFIZIELL_PLAETZE: continue
+                spieler = re.search(r"/players/\d+[^>]*>(.*?)</a>", zeile, re.S)
+                icons = [re.search(r'alt="([^"]+)"', i) for i in re.findall(r"<img[^>]*>", zeile) if "/pokemon/" in i]
+                deck = " ".join(i[1] for i in icons if i).replace("-", " ").title() or "Andere"
+                p = Decklisten()
+                p.feed(seite_laden(f"{basis}/decks/list/{liste[1]}"))
+                if not p.liste["pokemon"]: continue
+                standings.append({"player": tid + "-" + platz[1], "placing": int(platz[1]), "deck": {"name": deck}, "decklist": p.liste,
+                                  "name": html.unescape(re.sub("<.*?>", "", spieler[1])).strip() if spieler else "?"})
+            if not standings: continue
+            q = quellen.setdefault("Offiziell", {"turniere": [], "decks": {}, "karten": {}})
+            q["turniere"].append([name, tag, len(standings)])
+            verarbeite(q, standings, [])
+            print("Offiziell", name, len(standings), "Listen")
+        except Exception as e:
+            print("Übersprungen:", tid, e)
+
+try:
+    offizielle_turniere()
+except Exception as e:
+    print("Offizielle Turniere fehlen:", e)
+
+# Offizielle Turniere: offiziell/*.json mit name, date, players, standings, pairings (Format wie die API)
+for datei in sorted(Path("offiziell").glob("*.json")):
+    t = json.loads(datei.read_text("utf-8"))
+    q = quellen.setdefault("Offiziell", {"turniere": [], "decks": {}, "karten": {}})
+    q["turniere"].append([t["name"], t["date"][:10], t["players"]])
+    verarbeite(q, t["standings"], t["pairings"])
 
 def dex(pfad):
     datei = CACHE / ("dex" + pfad.replace("/", "_") + ".json")
@@ -107,10 +267,40 @@ def deutsche_namen():
             if n: q["de"][key] = f"{n} ({code} {nr})" if art == "pokemon" else n
         print(f"Deutsche Namen: {len(q['de'])} von {len(q.get('bilder', {}))}")
 
+def legale_karten():
+    codes, pool = {}, []
+    for art, kategorie in (("pokemon", "Pokemon"), ("trainer", "Trainer"), ("energy", "Energy")):
+        for marke in ("H", "I", "J"):  # Standard 2026/27, nach der Rotation anpassen
+            anfrage = f"/cards?category={kategorie}&regulationMark=eq:{marke}"
+            de = {k["id"]: k["name"] for k in dex("/de" + anfrage)}
+            for k in dex("/en" + anfrage):
+                satz = k["id"].rsplit("-", 1)[0]
+                if satz not in codes:
+                    codes[satz] = (dex("/en/sets/" + satz).get("abbreviation") or {}).get("official") or satz
+                pool.append((art, k, codes[satz], de.get(k["id"])))
+    print("Legale Karten:", len(pool))
+    for q in quellen.values():
+        bilder = q.setdefault("bilder", {})
+        vorhanden = {(b[1], str(b[2]).lstrip("0")) for b in bilder.values() if b[0] == "pokemon"}
+        q["img"] = {}
+        for art, k, code, name_de in pool:
+            nr = str(k["localId"]).lstrip("0")
+            key = f"{k['name']} ({code} {nr})" if art == "pokemon" else k["name"]
+            if key in bilder or (art == "pokemon" and (code, nr) in vorhanden): continue
+            bilder[key] = [art, code, nr]
+            q["karten"][key] = {}
+            if k.get("image"): q["img"][key] = k["image"] + "/low.webp"
+            if name_de: q.setdefault("de", {})[key] = f"{name_de} ({code} {nr})" if art == "pokemon" else name_de
+
 try:
     deutsche_namen()
 except Exception as e:
     print("Keine deutschen Namen:", e)
+
+try:
+    legale_karten()
+except Exception as e:
+    print("Legale Karten fehlen:", e)
 
 Path("daten.js").write_text("const DATEN = " + json.dumps(quellen, ensure_ascii=False) + ";", "utf-8")
 print("Fertig: index.html im Browser öffnen.")
