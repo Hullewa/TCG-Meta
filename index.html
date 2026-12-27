@@ -155,7 +155,7 @@ function start(){
   const da=k=>DATEN[k]?.turniere.length||Object.keys(DATEN[k]?.decks||{}).length;
   $('quellen').innerHTML=`<legend>${t('Datenquellen')}</legend>`+QUELLEN.map(k=>`<label><input type="checkbox" value="${k}" ${gewaehlt.has(k)&&da(k)?'checked':''} ${da(k)?'':'disabled'}> ${t(k)}${da(k)?'':' ('+t('keine Daten')+')'}</label>`).join('');
   $('meta').hidden=!(gewaehlt.has('City League')&&da('City League')&&DATEN['City League DE']);
-  $('meta').innerHTML=`<i class="flagge ${nurDE?'de':'jp'}"></i> `+(nurDE?t('Bei uns schon spielbar'):(sp==='de'?'Japan: mit neuen Karten':'Japan: with new cards'));
+  $('meta').innerHTML=[['jp','Japan'],['de',t('Bei uns schon spielbar')]].map(([m,x])=>`<span data-m="${m}" class="wahl ${(m==='de')===nurDE?'an':''}">${(m==='de')===nurDE?'✓ ':''}<i class="flagge ${m}"></i> ${x}</span>`).join('');
   const keys=QUELLEN.filter(k=>gewaehlt.has(k)&&da(k)).map(k=>k!=='City League'?k:nurDE?(DATEN['City League DE']?'City League DE':k):(DATEN['City League JP']?'City League JP':k));
   Q=zwischen[keys]??=zusammen(keys);faecher();$('info').textContent=`${Q.turniere.length} ${t('Turniere')} · ${listen()} ${t('Decklisten')}${$('quelle').value==='Offiziell'?' · Top 16':''}${$('quelle').value==='City League'?' · Japan, Top 8 · '+t('keine Matchdaten, daher keine Winrates'):''}`;galerie()}
 function deckGesamt(d){return Object.entries(Q.decks[d].gegen).filter(([g])=>g!==d).map(x=>x[1]).reduce(plus,[0,0,0])}
@@ -258,6 +258,7 @@ document.addEventListener('click',e=>{const b=e.target.closest('#tools button');
 document.addEventListener('change',e=>{const x=e.target;if(!x.closest('#tools')||x.id==='txt')return;
   if(x.dataset.f)feld[x.dataset.f]=+x.value;else if(x.id==='my')my=x.value;else if(x.id==='opp')opp=x.value;else if(x.id==='kop')kop=+x.value;else if(x.id==='bas')basis=+x.value;
   tools()});
+const neuJP=k=>+(!nurDE&&(DATEN['City League JP']?.img?.[k]||'').includes('/tpc/'));
 function galerie(){
   $('trend').hidden=art!=='trends'; $('galerie').hidden=art==='trends'||art==='tools'; $('tools').hidden=art!=='tools';
   if(art==='tools'){$('mehr').hidden=true;tools();document.querySelectorAll('[data-a="pokemon"],[data-a="trainer"],[data-a="energy"]').forEach(b=>b.hidden=true);return}
@@ -281,7 +282,7 @@ function galerie(){
   const s=$('suche').value.toLowerCase(), alle=listen();
   const treffer=Object.entries(Q.karten)
     .filter(([k])=>(k+' '+(Q.de?.[k]||'')).toLowerCase().includes(s)&&(!typen.size||typen.has((Q.bilder||{})[k]?.[0])))
-    .map(([k,d])=>[k,Object.values(d).reduce((a,x)=>a+x.listen,0)]).sort((a,b)=>b[1]-a[1]||a[0].localeCompare(b[0]));
+    .map(([k,d])=>[k,Object.values(d).reduce((a,x)=>a+x.listen,0)]).sort((a,b)=>neuJP(b[0])-neuJP(a[0])||b[1]-a[1]||a[0].localeCompare(b[0]));
   $('mehr').hidden=treffer.length<=max;
   $('galerie').innerHTML=treffer.slice(0,max).map(([k,c])=>`<button class="karte" data-k="${esc(k)}">${bild(k)}<small>${(c/alle*100).toFixed(1)} % ${t('der Listen')}</small></button>`).join('');
 }
@@ -289,7 +290,7 @@ const platz=(rows)=>tab(['Platz','Spieler','Deck','Bilanz'].map(t),rows.map(([e,
 function detail(){
   if(dl){
     const p=Q.turniere[dl[0]][3][dl[1]];
-    $('detail').innerHTML=`<h2>${esc(dn(p[3]))}</h2><p>${esc(p[1])} · ${esc(Q.turniere[dl[0]][0])} · ${p[2].join(' / ')}</p><p><button id="kopie">${t('Liste kopieren')}</button></p><div class="liste">${p[4].map(([c,k])=>`<span><span>${bild(k)}<b class="anz">${c}</b></span><small>${L('Start','Open')} ${pct(chance(c,7))} · ${L('Preis','Prize')} ${pct(chance(c,6))}</small></span>`).join('')}</div>`;
+    $('detail').innerHTML=`<h2>${esc(dn(p[3]))}</h2><p>${esc(p[1])} · ${esc(Q.turniere[dl[0]][0])} · ${p[2].join(' / ')}</p><p><button id="kopie">${t('Liste kopieren')}</button></p><div class="liste">${p[4].map(([c,k])=>`<span><span>${bild(k)}<b class="anz">${c}</b></span><small>${L('Start','Open')} ${pct(chance(c,7))} · ${L('Preis','Prize')} ${pct(chance(c,6))}</small></span>`).join('')}</div><p><b>(${p[4].reduce((a,x)=>a+x[0],0)}/60)</b></p>`;
     $('kopie').onclick=()=>navigator.clipboard.writeText(p[4].map(([c,k])=>{const b=Q.bilder[k]||[];return `${c} ${k.replace(/ \([^()]*\)$/,'')} ${b[1]||''} ${b[2]||''}`}).join('\n')).then(()=>$('kopie').textContent=t('Kopiert'));
     return;
   }
@@ -329,7 +330,7 @@ if(typeof DATEN==='undefined'||!Object.keys(DATEN).length) window.DATEN={Online:
   $('galerie').onclick=$('faecher').onclick=e=>{const b=e.target.closest('[data-k],[data-d],[data-e]');if(b){karte=b.dataset.k;deck=b.dataset.d||null;ev=b.dataset.e??null;dl=null;filter='';detail();$('dlg').showModal()}};
   $('detail').onclick=e=>{const z=e.target.closest('[data-l]');if(z){dl=z.dataset.l.split('.').map(Number);detail();$('dlg').scrollTop=0}};
   $('mehr').onclick=()=>{max+=240;galerie()};
-  $('meta').onclick=()=>{nurDE=!nurDE;max=120;start()};
+  $('meta').onclick=e=>{const w=e.target.closest('[data-m]');if(!w)return;nurDE=w.dataset.m==='de';max=120;start()};
   $('trend').onclick=e=>{const a=e.target.closest('[data-tab]');if(a){tAb=a.dataset.tab;trends();return}
     const z=e.target.closest('[data-k]');if(z){karte=z.dataset.k;deck=null;ev=null;dl=null;filter='';detail();$('dlg').showModal()}};
   $('quellen').onchange=e=>{gewaehlt[e.target.checked?'add':'delete'](e.target.value);max=120;start()};
@@ -385,7 +386,7 @@ const fp=p=>p[4].map(([c,k])=>c+'|'+k).sort().join();
 let von=new Set(['Online','City League','Offiziell']), sortiert='datum', variante='';
 function zeig({q,e,p}){
   const f=fp(p), gleich=alleListen().filter(x=>fp(x.p)===f&&!(x.e===e&&x.p===p));
-  $('detail').innerHTML=`<h2>${esc(dn(p[3]))}</h2><p>${esc(p[1])} · ${esc(e[0])} · ${e[1]} · ${L('Platz','Place')} ${p[0]}</p><button id="kopie">${t('Liste kopieren')}</button><div class="liste">${p[4].map(([c,k])=>`<span><span>${bild(k)}<b class="anz">${c}</b></span></span>`).join('')}</div>`
+  $('detail').innerHTML=`<h2>${esc(dn(p[3]))}</h2><p>${esc(p[1])} · ${esc(e[0])} · ${e[1]} · ${L('Platz','Place')} ${p[0]}</p><button id="kopie">${t('Liste kopieren')}</button><div class="liste">${p[4].map(([c,k])=>`<span><span>${bild(k)}<b class="anz">${c}</b></span></span>`).join('')}</div><p><b>(${p[4].reduce((a,x)=>a+x[0],0)}/60)</b></p>`
    +(gleich.length?`<h3>${L('Same 60 ebenfalls gespielt von','Same 60 also played by')}:</h3>`+tab([L('Spieler','Player'),L('Datum','Date'),L('Turnier','Event'),L('Platz','Place'),L('Teilnehmer','Players')],gleich.map(x=>`<tr><td>${esc(x.p[1])}</td><td>${x.e[1]}</td><td>${esc(x.e[0])}</td><td>${x.p[0]}</td><td>${x.q==='Online'||(x.q==='Offiziell'&&x.e[2]>16)?x.e[2]:'–'}</td></tr>`)):'');
   $('kopie').onclick=()=>navigator.clipboard.writeText(p[4].map(([c,k])=>{const b=Q.bilder[k]||DATEN[q].bilder[k]||[];return `${c} ${roh(k)} ${b[1]||''} ${b[2]||''}`}).join('\n'));
 }
@@ -621,7 +622,7 @@ function daten(){
 }
 let D;
 const zeigName=n_=>roh(nm(D.key[n_]||n_));
-const karten=m=>`<div class="liste">${m.map(([n_,z])=>`<span><span>${bild(D.key[n_])}<b class="anz">${z}</b></span></span>`).join('')}</div>`;
+const karten=m=>`<div class="liste">${m.map(([n_,z])=>`<span><span>${bild(D.key[n_])}<b class="anz">${z}</b></span></span>`).join('')}</div><p><b>(${m.reduce((a,x)=>a+x[1],0)}/60)</b></p>`;
 function baue(w){
   const namen_=[...w.keys()];
   const rang=D.listen_.map(x=>({...x,t:namen_.filter(n_=>x.c[n_]).length})).filter(x=>x.t).sort((a,b)=>b.t-a.t||a.p[0]-b.p[0]||b.e[1].localeCompare(a.e[1]));
@@ -649,7 +650,7 @@ function finde(w){
 function zeichne(){ setTimeout(auswahl);
   D=daten();const w=wahl[art];
   box.innerHTML=`<div class="leiste"><span>${L('Anzahl','Copies')}</span><input type="number" id="kanz" min="1" max="60" value="1"></div>
-  <div id="ziel">${w.size?[...w].map(([n_,z])=>`<button data-weg="${esc(n_)}" title="${L('Entfernen','Remove')}">${bild(D.key[n_])}<b class="anz">${z}</b></button>`).join(''):L('Karten hierher ziehen oder antippen','Drag cards here or tap them')}</div>
+  <div id="ziel">${w.size?[...w].map(([n_,z])=>`<button draggable="true" data-weg="${esc(n_)}" title="${L('Entfernen','Remove')}">${bild(D.key[n_])}<b class="anz">${z}</b></button>`).join(''):L('Karten hierher ziehen oder antippen','Drag cards here or tap them')}</div>
   <div id="auswahl"></div>`
   +(w.size?(art==='bauen'?baue(w):finde(w)):`<p>${L('Füge mindestens eine Karte hinzu.','Add at least one card.')}</p>`)
   +(art==='bauen'?`<p><small>${L('Der Bauplan wird aus echten Turnierlisten berechnet, nicht von einer KI erfunden.','The deck is calculated from real tournament lists, not invented by an AI.')}</small></p>`:'');
@@ -662,12 +663,15 @@ function auswahl(){
 }
 function nimm(n_){if(!D.key[n_])return;wahl[art].set(n_,(wahl[art].get(n_)||0)+Math.max(1,+document.getElementById('kanz').value||1));zeichne()}
 document.getElementById('suche').addEventListener('input',()=>{if(art==='bauen'||art==='finden')auswahl()});
+function weniger(n_){const z=wahl[art].get(n_)-1;z>0?wahl[art].set(n_,z):wahl[art].delete(n_);zeichne()}
+box.addEventListener('dragstart',e=>{const b=e.target.closest('[data-weg]');if(b)e.dataTransfer.setData('text/plain','')});
+box.addEventListener('dragend',e=>{const b=e.target.closest('[data-weg]'),z=document.getElementById('ziel');if(!b||!z)return;const q=z.getBoundingClientRect();if(e.clientX<q.left||e.clientX>q.right||e.clientY<q.top||e.clientY>q.bottom)weniger(b.dataset.weg)});
 box.addEventListener('dragstart',e=>{const b=e.target.closest('[data-neu]');if(b)e.dataTransfer.setData('text/plain',b.dataset.neu)});
 box.addEventListener('dragover',e=>{if(e.target.closest('#ziel'))e.preventDefault()});
 box.addEventListener('drop',e=>{if(!e.target.closest('#ziel'))return;e.preventDefault();nimm(e.dataTransfer.getData('text/plain'))});
 box.addEventListener('click',e=>{const b=e.target.closest('button,[data-t]');if(!b)return;
   if(b.dataset.neu)nimm(b.dataset.neu);
-  else if(b.dataset.weg){wahl[art].delete(b.dataset.weg);zeichne()}
+  else if(b.dataset.weg)weniger(b.dataset.weg);
   else if(b.dataset.kopie)navigator.clipboard.writeText(b.dataset.kopie).then(()=>b.textContent=t('Kopiert'));
   else if(b.dataset.t){const x=D.treffer[b.dataset.t];for(const f of['bilder','de','img'])Q[f]={...DATEN[x.q][f],...Q[f]};deck=null;dl=ev=null;zeig(x);document.getElementById('dlg').showModal()}});
 
@@ -825,7 +829,8 @@ document.addEventListener('click',e=>{
   const reiter=e.target.closest('nav [data-a]');
   if(reiter&&reiter.classList.contains('an')&&!document.body.classList.contains('heim')&&reiter.dataset.a!=='tools'){e.stopPropagation();heim();return}
   tueren=document.body.classList.contains('heim')?[...start_.children].map(x=>[x.cloneNode(true),x.getBoundingClientRect()]):[];
-  setTimeout(()=>{if(document.body.classList.contains('heim'))return;
+  },true);
+document.addEventListener('click',()=>{if(document.body.classList.contains('heim'))return;
     tueren.forEach(([x,r],i)=>{x.style.cssText=`position:fixed;left:${r.left}px;top:${r.top}px;width:${r.width}px;height:${r.height}px;margin:0;z-index:4;pointer-events:none;overflow:hidden`;document.body.append(x);
       const a=x.animate?.([{transform:'none'},{transform:`translateX(${i?innerWidth-r.left:-r.right}px)`}],{duration:matchMedia('(prefers-reduced-motion:reduce)').matches?1:650,easing:'cubic-bezier(.7,0,.25,1)'});
       a?a.onfinish=()=>x.remove():x.remove()});
@@ -835,8 +840,7 @@ document.addEventListener('click',e=>{
         const b=el.getBoundingClientRect();
         el.animate?.([{clipPath:`inset(-20px ${b.right-R.left}px -20px ${L.right-b.left}px)`},{clipPath:`inset(-20px ${b.right-innerWidth}px -20px ${-b.left}px)`}],zeit)}
       document.querySelectorAll('.seite').forEach(el=>el.animate?.([{opacity:0},{opacity:0,offset:.7},{opacity:1}],{duration:zeit.duration+250}))}
-    tueren=[]},0);
-},true);
+    tueren=[]});
 start_.addEventListener('click',e=>{const b=e.target.closest('[data-d]');if(b){deck=b.dataset.d;variante='';dl=ev=null;detail();g('dlg').showModal()}});
 heim();}
 </script><style>
@@ -849,4 +853,4 @@ body{transition:--ak .45s ease!important}
  #quellen{font-size:13px}.leiste{max-width:100%}.roll{max-width:100%;overflow-x:auto}
  #detail .namen .bild{width:90px}#detail label{padding:6px 10px;font-size:13px}
 }
-</style></body></html>
+</style><style>#meta{display:inline-flex;gap:4px;padding:4px!important;flex-wrap:wrap}.wahl{padding:5px 12px;border-radius:99px}.wahl.an{background:var(--ak);color:#111;font-weight:600}</style></body></html>

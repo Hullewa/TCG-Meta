@@ -181,19 +181,23 @@ def jp_neu():
     basis = "https://limitlesstcg.com/cards/jp"
     codes = list(dict.fromkeys(re.findall(r'/cards/jp/([A-Za-z0-9-]+)(?:\?[^"/]*)?"', seite_laden(basis, cache=False))))
     q = quellen.setdefault("City League JP", {"turniere": [], "decks": {}, "karten": {}})
-    for code in codes[:6]:
+    for code in dict.fromkeys(["M7"] + codes[:6]):  # M7 fest, neuere Sets werden erkannt
         try:
-            seite = seite_laden(f"{basis}/{code}?translate=en")
+            seite = seite_laden(f"{basis}/{code}?translate=en", cache=False)
             d = re.search(r"(\d+)(?:st|nd|rd|th) (\w+) (\d{4})", seite)
             if not d or time.time() - time.mktime(time.strptime(" ".join(d.groups()), "%d %B %Y")) > 75 * 86400: continue
             for nr in dict.fromkeys(re.findall(rf"/cards/jp/{code}/(\d+)", seite)):
-                name, art = jp_karte(code, nr)
+                try:
+                    name, art = jp_karte(code, nr)
+                except Exception as e:
+                    print("JP-Karte übersprungen:", code, nr, e)
+                    continue
                 key = f"{name} ({code} {nr})" if art == "pokemon" else name
                 if key in q.setdefault("bilder", {}): continue
                 q["bilder"][key] = [art, code, nr]
                 q["karten"].setdefault(key, {})
                 q.setdefault("img", {})[key] = JP_SM.format(code, nr)
-            print("Japanisches Set:", code)
+            print("Japanisches Set:", code, sum(b[1] == code for b in q.get("bilder", {}).values()), "Karten")
         except Exception as e:
             print("JP-Set übersprungen:", code, e)
 
