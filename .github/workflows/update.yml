@@ -8,6 +8,8 @@ permissions:
   contents: read
   pages: write
   id-token: write
+concurrency:
+  group: pages
 jobs:
   deploy:
     runs-on: ubuntu-latest
@@ -18,7 +20,27 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with: { python-version: "3.x" }
-      - run: python -u sammeln.py 40 50
+      - uses: actions/cache/restore@v4
+        with:
+          path: cache
+          key: daten-${{ github.run_id }}
+          restore-keys: daten-
+      - name: Daten
+        run: |
+          STAND=$(cat sammeln.py offiziell/*.json 2>/dev/null | sha1sum)
+          if [ "${{ github.event_name }}" = "push" ] && [ -f cache/daten.js ] && [ "$STAND" = "$(cat cache/stand.txt)" ]; then
+            cp cache/daten.js .
+          else
+            rm -f cache/dex_en_sets.json cache/dex*cards*
+            python -u sammeln.py 40 50
+            cp daten.js cache/
+            echo "$STAND" > cache/stand.txt
+          fi
+      - uses: actions/cache/save@v4
+        if: always()
+        with:
+          path: cache
+          key: daten-${{ github.run_id }}-${{ github.run_attempt }}
       - run: mkdir site && cp index.html daten.js site/
       - uses: actions/upload-pages-artifact@v3
         with: { path: site }
