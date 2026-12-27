@@ -123,7 +123,7 @@ function bild(k){
   const url=`https://limitlesstcg.nyc3.cdn.digitaloceanspaces.com/tpci/${set}/${set}_${String(nr).padStart(3,'0')}_R_EN`;
   return `<span class="bild">${esc(nm(k))}${set?`<img loading="lazy" alt="${esc(nm(k))}" src="${url}_SM.png" onerror="if(this.dataset.f)this.remove();else{this.dataset.f=1;this.src='${url}.png'}">`:''}</span>`;
 }
-let nurDE=false, max=120, ev=null, dl=null, Q, deck=null, art='', karte, filter='', sp='de';
+const typen=new Set(); let nurDE=false, max=120, ev=null, dl=null, Q, deck=null, art='', karte, filter='', sp='de';
 const EN={'Datenquellen':'Data sources','keine Daten':'no data','Karten':'Cards','Karte':'Card','Alle Decks':'All decks','Alle Quellen':'All sources','Letzte 14 Tage gegenüber den 14 Tagen davor':'Last 14 days vs. the 14 days before','Keine Aufsteiger oder noch zu wenig Daten.':'No risers, or not enough data yet.','Bei uns schon spielbar':'Already playable here','Japan: alle Listen':'Japan: all lists','keine Matchdaten, daher keine Winrates':'no match data, so no win rates','Mehr anzeigen':'Show more','Platz':'Place','Spieler':'Player','Bilanz':'Record','Decklisten ansehen':'View decklists','Liste kopieren':'Copy list','Kopiert':'Copied','In keiner erfassten Liste gespielt.':'Not played in any recorded list.','Veränderung':'Change','Anteil am Feld':'Meta share','Offiziell':'Official','Winrate ohne Karte':'Win rate without card','Analyse':'Analysis','Alle':'All','Energie':'Energy','Schließen':'Close','Karte suchen …':'Search card …','Turniere':'tournaments','Decklisten':'decklists','der Listen':'of lists','Winrate mit Karte':'Win rate with card','Spiele':'matches','Listen':'Lists','Anteil':'Share','Ø Kopien':'Avg. copies','Alle Decks mit dieser Karte':'All decks with this card','Gegner':'Opponent','S / N / U':'W / L / T','Mit Karte':'With card','Ohne (Spiele)':'Without (matches)','Ohne Mirrors. Unentschieden zählt 1/3. Blass: unter 20 Spiele.':'Mirrors excluded. A tie counts 1/3. Faded: fewer than 20 matches.','Keine Daten vorhanden.':'No data available.','Online':'Online','Vor Ort':'In person'};
 const t=x=>sp==='en'?(EN[x]||x):x;
 try{sp=localStorage.getItem('sprache')||(navigator.language.startsWith('de')?'de':'en')}catch(e){}
@@ -280,7 +280,7 @@ function galerie(){
   }
   const s=$('suche').value.toLowerCase(), alle=listen();
   const treffer=Object.entries(Q.karten)
-    .filter(([k])=>(k+' '+(Q.de?.[k]||'')).toLowerCase().includes(s)&&(!art||(Q.bilder||{})[k]?.[0]===art))
+    .filter(([k])=>(k+' '+(Q.de?.[k]||'')).toLowerCase().includes(s)&&(!typen.size||typen.has((Q.bilder||{})[k]?.[0])))
     .map(([k,d])=>[k,Object.values(d).reduce((a,x)=>a+x.listen,0)]).sort((a,b)=>b[1]-a[1]||a[0].localeCompare(b[0]));
   $('mehr').hidden=treffer.length<=max;
   $('galerie').innerHTML=treffer.slice(0,max).map(([k,c])=>`<button class="karte" data-k="${esc(k)}">${bild(k)}<small>${(c/alle*100).toFixed(1)} % ${t('der Listen')}</small></button>`).join('');
@@ -554,4 +554,126 @@ k.onclick=e=>{e.stopPropagation();m.hidden=!m.hidden;if(m.hidden)return;
   for(const[a,b]of[['--x',p.left+p.width/2-links-2+'px'],['--y',oben?'100%':'0'],['--pfeil',oben?'calc(100% - 6px)':'-9px'],['--rand',oben?'0 2px 2px 0':'2px 0 0 2px']])m.style.setProperty(a,b)};
 addEventListener('scroll',()=>m.hidden=true,{passive:true})}
 galerie();
-</script></body></html>
+</script><style>
+/* Kompakter Titel links */
+h1{text-align:left!important;font-size:clamp(30px,5vw,46px)!important;text-shadow:0 0 18px color-mix(in srgb,var(--ak) 50%,transparent)!important;padding-top:20px!important;margin:0}
+h1::after{width:120px!important;height:4px!important;margin:6px 0 0!important;background:linear-gradient(90deg,var(--ak),transparent)!important}
+h1+div,#info{text-align:left!important}
+/* Gleich große Karten */
+#galerie:not(.decks):not(.turniere){grid-template-columns:repeat(auto-fill,minmax(150px,1fr));align-items:start}
+.karte,.liste>span{min-width:0}.bild{min-width:0;min-height:0;overflow:hidden;overflow-wrap:anywhere}.kopf .bild{align-self:flex-start}
+@media(max-width:640px){#galerie:not(.decks):not(.turniere){grid-template-columns:repeat(3,minmax(0,1fr))}.liste{grid-template-columns:repeat(3,minmax(0,1fr))}.karte .bild{font-size:11px}}
+.seite{display:none;position:fixed;top:20px;bottom:20px;width:240px;overflow:auto;background:var(--fl);border-radius:18px;padding:12px;border-top:4px solid var(--ak)}
+#links{left:14px}#rechts{right:14px}.seite button{display:block;width:100%;text-align:left;border-radius:10px;margin:5px 0;font-size:13px}
+@media(min-width:1500px){body{padding:0 270px}.seite{display:block}}
+</style>
+<aside class="seite" id="links"></aside><aside class="seite" id="rechts"></aside>
+<script>
+// Spiele sind immer ganze Zahlen (auch bei bereits gespeicherten Daten)
+{const ganz=o=>{for(const r of Object.values(o||{})){const w=Math.round(r[0]),u=Math.round(r[2]),ges=Math.round(r[0]+r[1]+r[2]);r[0]=w;r[2]=u;r[1]=Math.max(0,ges-w-u)}};
+for(const D of Object.values(DATEN))for(const d of Object.values(D.decks)){ganz(d.gegen);ganz(d.basis)}}
+// Kartenfilter: an/aus, mehrere gleichzeitig
+document.querySelectorAll('[data-a="pokemon"],[data-a="trainer"],[data-a="energy"]').forEach(b=>b.onclick=()=>{const k=b.dataset.a;typen.has(k)?typen.delete(k):typen.add(k);art='';max=120;galerie()});
+const nochGalerie=galerie;
+galerie=function(){
+  nochGalerie();
+  document.querySelectorAll('[data-a="pokemon"],[data-a="trainer"],[data-a="energy"]').forEach(b=>b.classList.toggle('an',typen.has(b.dataset.a)));
+  // Seitenleisten: Top-Meta und im Trend
+  const alle=listen()||1, eintrag=(d,text)=>`<button data-d="${esc(d)}">${esc(dn(d))} · ${text}</button>`;
+  document.getElementById('links').innerHTML='<h3>Top-Meta</h3>'+Object.keys(Q.decks).sort((a,b)=>Q.decks[b].listen-Q.decks[a].listen).slice(0,12).map(d=>eintrag(d,(Q.decks[d].listen/alle*100).toFixed(1)+' %')).join('');
+  const e=Q.turniere.filter(x=>x[4]&&x[1]!=='?'), ende=e.map(x=>x[1]).sort().pop();
+  let trend=[];
+  if(ende){const tag=i=>new Date(Date.parse(ende)-i*864e5).toISOString().slice(0,10);
+    const [neu,alt]=[e.filter(x=>x[1]>tag(14)),e.filter(x=>x[1]<=tag(14)&&x[1]>tag(28))].map(z=>{const m={};let g=0;for(const x of z)for(const[d,v]of Object.entries(x[4].d)){m[d]=(m[d]||0)+v[0];g+=v[0]}for(const d in m)m[d]=m[d]/g*100;return m});
+    if(Object.keys(alt).length)trend=Object.keys(neu).map(d=>[d,neu[d]-(alt[d]||0)]).filter(x=>x[1]>0&&Q.decks[x[0]]).sort((a,b)=>b[1]-a[1]).slice(0,12);}
+  document.getElementById('rechts').innerHTML=`<h3>📈 ${L('Im Trend','Trending')}</h3>`+(trend.map(([d,x])=>eintrag(d,`<span class="gut">▲ ${x.toFixed(1)}</span>`)).join('')||`<p>${L('Noch zu wenig Daten.','Not enough data yet.')}</p>`);
+};
+document.addEventListener('click',e=>{const b=e.target.closest('.seite [data-d]');if(b){deck=b.dataset.d;variante='';dl=ev=null;detail();document.getElementById('dlg').showModal()}});
+for(const k in zwischen)delete zwischen[k];
+start();
+</script><style>
+/* Titel: Foil-Schriftzug */
+h1{text-align:center!important;font-size:clamp(44px,8vw,78px)!important;text-transform:uppercase;letter-spacing:1px;padding-top:44px!important;text-shadow:none!important;
+ background:linear-gradient(100deg,#fff 20%,var(--ak) 38%,#ff6ec7 50%,#6ec6ff 62%,#fff 80%);background-size:250% 100%;-webkit-background-clip:text;background-clip:text;color:transparent;animation:foil 7s linear infinite;
+ filter:drop-shadow(3px 4px 0 #0009) drop-shadow(0 0 18px color-mix(in srgb,var(--ak) 55%,transparent))}
+h1 b{color:transparent!important;animation:none!important;filter:none!important}
+@keyframes foil{from{background-position:100% 0}to{background-position:-150% 0}}
+h1::after{width:min(420px,70%)!important;height:5px!important;margin:4px auto 0!important;background:linear-gradient(90deg,transparent,var(--ak),#ff6ec7,transparent)!important;transform:skewX(-30deg)}
+h1+div,#info{text-align:center!important}
+nav{overflow-x:auto}nav button{white-space:nowrap}
+@media(max-width:640px){nav button{font-size:13px;padding:9px 8px;flex:none}nav{justify-content:flex-start}h1{font-size:40px!important}}
+@media(prefers-reduced-motion:reduce){h1{animation:none}}
+#bau input[list]{min-width:220px}#bau input[type=number]{width:72px;flex:none;min-width:0}
+</style>
+<script>
+{const nav=document.querySelector('nav'), box=document.createElement('div');box.id='bau';box.hidden=true;document.getElementById('galerie').before(box);
+const wahl={bauen:new Map(),finden:new Map()};
+for(const[k,text]of[['bauen','🧩 Bau mir mein Deck'],['finden','🔎 Listen finden']]){
+  const b=document.createElement('button');b.dataset.a=k;b.textContent=text;nav.append(b);
+  b.onclick=()=>{art=k;document.body.dataset.r=k;document.querySelectorAll('[data-a]').forEach(x=>x.classList.toggle('an',x===b));galerie()};
+}
+const istEnergie=n_=>/^(Basic )?\S+ Energy$/.test(n_)&&!/Special/.test(n_);
+function daten(){
+  const key={},label={};
+  for(const k of Object.keys(Q.bilder)){const n_=roh(k);key[n_]??=k;label[roh(nm(k)).toLowerCase()]=n_;label[n_.toLowerCase()]=n_}
+  const listen_=alleListen().map(x=>{const c={};for(const[z,k]of x.p[4]){c[roh(k)]=(c[roh(k)]||0)+z;key[roh(k)]??=k}return{...x,c}});
+  return{key,label,listen_};
+}
+let D;
+const zeigName=n_=>roh(nm(D.key[n_]||n_));
+const karten=m=>`<div class="liste">${m.map(([n_,z])=>`<span><span>${bild(D.key[n_])}<b class="anz">${z}</b></span></span>`).join('')}</div>`;
+function baue(w){
+  const namen_=[...w.keys()];
+  const rang=D.listen_.map(x=>({...x,t:namen_.filter(n_=>x.c[n_]).length})).filter(x=>x.t).sort((a,b)=>b.t-a.t||a.p[0]-b.p[0]||b.e[1].localeCompare(a.e[1]));
+  if(!rang.length)return`<p>${L('Keine erfasste Liste enthält eine dieser Karten.','No recorded list contains any of these cards.')}</p>`;
+  // Gerüst: die Listen mit dem häufigsten Decktyp unter den besten Treffern
+  const beste=rang.filter(x=>x.t===rang[0].t), typ={};for(const x of beste)typ[x.p[3]]=(typ[x.p[3]]||0)+1;
+  const d=Object.keys(typ).sort((a,b)=>typ[b]-typ[a])[0], basis_=beste.filter(x=>x.p[3]===d).slice(0,30);
+  const deck_=new Map([...w].map(([n_,z])=>[n_,istEnergie(n_)?z:Math.min(4,z)]));
+  let rest=60-[...deck_.values()].reduce((a,b)=>a+b,0);
+  const plaetze=[];for(const n_ of new Set(basis_.flatMap(x=>Object.keys(x.c)))){
+    for(let i=(deck_.get(n_)||0)+1;i<=Math.max(...basis_.map(x=>x.c[n_]||0));i++)plaetze.push([n_,basis_.filter(x=>(x.c[n_]||0)>=i).length/basis_.length-i/1000])}
+  for(const[n_]of plaetze.sort((a,b)=>b[1]-a[1])){if(rest<=0)break;deck_.set(n_,(deck_.get(n_)||0)+1);rest--}
+  const fertig=[...deck_], summe_=60-rest;
+  return`<h3>${esc(dn(d))} · ${summe_} ${L('Karten','cards')}</h3><p>${L('Grundlage','Based on')}: ${basis_.length} ${L('erfolgreiche Listen mit','successful lists with')} ${rang[0].t}/${namen_.length} ${L('deiner Karten','of your cards')}${basis_.length<5?' ⚠️ '+L('wenige Daten, unbedingt testen','little data, test it'):''}</p>
+  <p><button data-kopie="${esc(fertig.map(([n_,z])=>{const b=Q.bilder[D.key[n_]]||[];return`${z} ${n_} ${b[1]||''} ${b[2]||''}`}).join('\n'))}">${t('Liste kopieren')}</button></p>`+karten(fertig);
+}
+function finde(w){
+  const treffer=D.listen_.filter(x=>[...w].every(([n_,z])=>(x.c[n_]||0)>=z)).sort((a,b)=>a.p[0]-b.p[0]||b.e[2]-a.e[2]||b.e[1].localeCompare(a.e[1]));
+  D.treffer=treffer.slice(0,50);
+  return`<h3>${treffer.length} ${L('Listen enthalten alle Karten','lists contain all cards')}</h3>`+(treffer.length?tab([L('Platz','Place'),L('Spieler','Player'),'Deck',L('Turnier','Event'),L('Datum','Date')],D.treffer.map((x,i)=>`<tr data-t="${i}" style="cursor:pointer"><td>${x.p[0]}</td><td><a>${esc(x.p[1])}</a></td><td>${esc(dn(x.p[3]))}</td><td>${esc(x.e[0])}</td><td>${x.e[1]}</td></tr>`)):'');
+}
+function zeichne(){
+  D=daten();const w=wahl[art];
+  box.innerHTML=`<div class="leiste"><input list="kartenliste" id="kname" placeholder="${L('Kartenname (deutsch oder englisch)','Card name (German or English)')}"><input type="number" id="kanz" min="1" max="60" value="1"><button id="kplus">+ ${L('Hinzufügen','Add')}</button></div>
+  <datalist id="kartenliste">${Object.keys(D.key).map(n_=>`<option value="${esc(zeigName(n_))}">`).join('')}</datalist>
+  <p>${[...w].map(([n_,z])=>`<button data-weg="${esc(n_)}">${z}× ${esc(zeigName(n_))} ✕</button>`).join(' ')}</p><p id="kfehler"></p>`
+  +(w.size?(art==='bauen'?baue(w):finde(w)):`<p>${L('Füge mindestens eine Karte hinzu.','Add at least one card.')}</p>`)
+  +(art==='bauen'?`<p><small>${L('Der Bauplan wird aus echten Turnierlisten berechnet, nicht von einer KI erfunden.','The deck is calculated from real tournament lists, not invented by an AI.')}</small></p>`:'');
+}
+function hinzu(){
+  const x=document.getElementById('kname').value.trim().toLowerCase(), n_=D.label[x];
+  if(!n_){document.getElementById('kfehler').textContent=L('Karte nicht gefunden.','Card not found.');return}
+  wahl[art].set(n_,Math.max(1,+document.getElementById('kanz').value||1));zeichne();
+}
+box.addEventListener('click',e=>{const b=e.target.closest('button,[data-t]');if(!b)return;
+  if(b.id==='kplus')hinzu();
+  else if(b.dataset.weg){wahl[art].delete(b.dataset.weg);zeichne()}
+  else if(b.dataset.kopie)navigator.clipboard.writeText(b.dataset.kopie).then(()=>b.textContent=t('Kopiert'));
+  else if(b.dataset.t){const x=D.treffer[b.dataset.t];for(const f of['bilder','de','img'])Q[f]={...DATEN[x.q][f],...Q[f]};deck=null;dl=ev=null;zeig(x);document.getElementById('dlg').showModal()}});
+box.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.id==='kname')hinzu()});
+const davor=galerie;
+galerie=function(){
+  davor(); const an=art==='bauen'||art==='finden';box.hidden=!an;
+  if(!an)return;
+  for(const id of['galerie','trend','tools'])document.getElementById(id).hidden=true;
+  document.getElementById('mehr').hidden=true;
+  document.querySelectorAll('[data-a="pokemon"],[data-a="trainer"],[data-a="energy"]').forEach(b=>b.hidden=true);
+  zeichne();
+};}
+</script><style>
+h1{background:none!important;animation:none!important;color:#fff!important;filter:none!important;text-shadow:3px 4px 0 #0008!important}
+h1 b{color:var(--ak)!important}
+h1::after{background:linear-gradient(90deg,transparent,var(--ak),transparent)!important}
+#bg{background:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20width%3D%22260%22%20height%3D%22260%22%20fill%3D%22none%22%20stroke%3D%22white%22%20stroke-width%3D%221.5%22%3E%3Cg%20opacity%3D%22.09%22%3E%3Crect%20x%3D%2228%22%20y%3D%2230%22%20width%3D%2252%22%20height%3D%2273%22%20rx%3D%226%22%20transform%3D%22rotate%28-14%2054%2066%29%22/%3E%3Crect%20x%3D%22164%22%20y%3D%22150%22%20width%3D%2252%22%20height%3D%2273%22%20rx%3D%226%22%20transform%3D%22rotate%2816%20190%20186%29%22/%3E%3Ccircle%20cx%3D%22185%22%20cy%3D%2255%22%20r%3D%2217%22/%3E%3Ccircle%20cx%3D%22185%22%20cy%3D%2255%22%20r%3D%225%22/%3E%3Ccircle%20cx%3D%2262%22%20cy%3D%22192%22%20r%3D%2210%22/%3E%3Cpath%20d%3D%22M118%20108l18%2010v20l-18%2010-18-10v-20zM232%20108v14m-7-7h14M112%20225v14m-7-7h14M122%2022l4%2010%2010%204-10%204-4%2010-4-10-10-4%2010-4z%22/%3E%3C/g%3E%3C/svg%3E"),radial-gradient(60% 50% at 8% 30%,color-mix(in srgb,var(--ak) 30%,transparent),transparent 70%),radial-gradient(55% 55% at 95% 75%,#6b5cff40,transparent 70%),radial-gradient(90% 55% at 50% 0,color-mix(in srgb,var(--ak) 44%,transparent),transparent 70%),linear-gradient(165deg,color-mix(in srgb,var(--ak) 26%,#171236),#100d24 55%,color-mix(in srgb,var(--ak) 18%,#0c1b33))!important}
+</style></body></html>

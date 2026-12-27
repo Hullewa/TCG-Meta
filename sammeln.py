@@ -239,10 +239,10 @@ def labs_matchups(seite, q):
             z = re.search(r"(\d+)\s+([\d.]+)\s*%", html.unescape(re.sub("<.*?>", " ", zeile)))
             gegner = icons(zeile)
             if not z or not gegner: continue
-            n, siege = int(z[1]), int(z[1]) * float(z[2]) / 100
+            n, siege = int(z[1]), round(int(z[1]) * float(z[2]) / 100)
             d = q["decks"].setdefault(ich, {"listen": 0, "gegen": {}})
             alt = d["gegen"].get(gegner, [0, 0, 0])
-            d["gegen"][gegner] = [round(alt[0] + siege, 2), round(alt[1] + n - siege, 2), 0]
+            d["gegen"][gegner] = [alt[0] + siege, alt[1] + n - siege, 0]
             anzahl += 1
     print("Labs", m[1], "Matchups:", anzahl)
 
