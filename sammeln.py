@@ -35,6 +35,12 @@ def add(ziel, key, i):
     ziel.setdefault(key, [0, 0, 0])[i] += 1
 
 def verarbeite(q, standings, pairings, plaetze=16):
+    for x in standings:  # Riffex nach Partner trennen
+        d, l = x.get("deck"), x.get("decklist")
+        if d and l and "Toxtricity" in d["name"]:
+            n = " ".join(k["name"] for k in l.get("pokemon") or [])
+            partner = "Absol" if "Absol" in n else "Sharpedo" if "Sharpedo" in n else None
+            if partner: x["deck"] = {**d, "name": "Toxtricity Mega " + partner}
     top = []
     for s in sorted(standings, key=lambda x: x.get("placing") or 10**6):
         if len(top) == plaetze: break
@@ -109,7 +115,7 @@ while genutzt < anzahl and seite <= 20:
         q = quellen.setdefault("Online" if info.get("isOnline") else "Vor Ort",
                                {"turniere": [], "decks": {}, "karten": {}})
         q["turniere"].append([t["name"], t["date"][:10], t["players"]])
-        verarbeite(q, standings, pairings)
+        verarbeite(q, standings, pairings, 48)
         genutzt += 1
         fertig[t["id"]] = t
         print(f"{genutzt}/{anzahl} {t['name']}")
@@ -121,7 +127,7 @@ for tid, t in merken("online", fertig).items():  # ältere Turniere aus dem Arch
         standings, pairings = get(f"/tournaments/{tid}/standings"), get(f"/tournaments/{tid}/pairings")
         q = quellen.setdefault("Online" if info.get("isOnline") else "Vor Ort", {"turniere": [], "decks": {}, "karten": {}})
         q["turniere"].append([t["name"], t["date"][:10], t["players"]])
-        verarbeite(q, standings, pairings)
+        verarbeite(q, standings, pairings, 48)
     except Exception as e:
         print("Archiv übersprungen:", tid, e)
 
@@ -146,7 +152,7 @@ class Decklisten(HTMLParser):
         self.art, self.link, self.text = None, None, []
         self.liste = {"pokemon": [], "trainer": [], "energy": []}
     def handle_starttag(self, tag, attrs):
-        m = tag == "a" and re.search(r"/cards/([A-Z0-9-]+)/(\w+)$", dict(attrs).get("href") or "")
+        m = tag == "a" and re.search(r"/cards/(?:jp/)?([A-Za-z0-9-]+)/(\w+)(?:\?.*)?$", dict(attrs).get("href") or "")
         if m: self.link, self.text = m.groups(), []
     def handle_data(self, data):
         kopf = re.match(r"\s*(Pok.mon|Trainer|Energy)\s*\(\d+\)", data)
@@ -158,6 +164,38 @@ class Decklisten(HTMLParser):
         if m and self.art:
             self.liste[self.art].append({"count": int(m[1]), "name": m[2], "set": self.link[0], "number": self.link[1]})
         self.link = None
+
+JP_SM = "https://limitlesstcg.nyc3.cdn.digitaloceanspaces.com/tpc/{0}/{0}_{1}_R_JP_SM.png"
+
+def jp_karte(code, nr):
+    """Englische Übersetzung einer japanischen Karte."""
+    t = seite_laden(f"https://limitlesstcg.com/cards/jp/{code}/{nr}?translate=en")
+    titel = html.unescape(re.search(r"<title>(.*?)</title>", t, re.S)[1])
+    name = re.split(r"\s+[–|•-]\s+|\s+\(", titel.strip())[0]
+    rein = re.sub("<.*?>", " ", t)
+    art = "trainer" if re.search(r"Trainer\s*-", rein) else "energy" if re.search(r"Energy\s*-", rein) else "pokemon"
+    return name, art
+
+def jp_neu():
+    """Alle Karten japanischer Sets der letzten 75 Tage (bei uns noch nicht erschienen)."""
+    basis = "https://limitlesstcg.com/cards/jp"
+    codes = list(dict.fromkeys(re.findall(r'/cards/jp/([A-Za-z0-9-]+)(?:\?[^"/]*)?"', seite_laden(basis, cache=False))))
+    q = quellen.setdefault("City League JP", {"turniere": [], "decks": {}, "karten": {}})
+    for code in codes[:6]:
+        try:
+            seite = seite_laden(f"{basis}/{code}?translate=en")
+            d = re.search(r"(\d+)(?:st|nd|rd|th) (\w+) (\d{4})", seite)
+            if not d or time.time() - time.mktime(time.strptime(" ".join(d.groups()), "%d %B %Y")) > 75 * 86400: continue
+            for nr in dict.fromkeys(re.findall(rf"/cards/jp/{code}/(\d+)", seite)):
+                name, art = jp_karte(code, nr)
+                key = f"{name} ({code} {nr})" if art == "pokemon" else name
+                if key in q.setdefault("bilder", {}): continue
+                q["bilder"][key] = [art, code, nr]
+                q["karten"].setdefault(key, {})
+                q.setdefault("img", {})[key] = JP_SM.format(code, nr)
+            print("Japanisches Set:", code)
+        except Exception as e:
+            print("JP-Set übersprungen:", code, e)
 
 def city_leagues():
     basis = "https://limitlesstcg.com"
@@ -418,7 +456,7 @@ def legale_karten():
     for q in quellen.values():
         bilder = q.setdefault("bilder", {})
         vorhanden = {(b[1], str(b[2]).lstrip("0")) for b in bilder.values() if b[0] == "pokemon"}
-        q["img"] = {}
+        q.setdefault("img", {})
         for art, k, code, name_de in pool:
             nr = str(k["localId"]).lstrip("0")
             key = f"{k['name']} ({code} {nr})" if art == "pokemon" else k["name"]
@@ -432,6 +470,11 @@ try:
     deutsche_namen()
 except Exception as e:
     print("Keine deutschen Namen:", e)
+
+try:
+    jp_neu()
+except Exception as e:
+    print("Japanische Karten fehlen:", e)
 
 try:
     legale_karten()

@@ -123,7 +123,7 @@ function bild(k){
   const url=`https://limitlesstcg.nyc3.cdn.digitaloceanspaces.com/tpci/${set}/${set}_${String(nr).padStart(3,'0')}_R_EN`;
   return `<span class="bild">${esc(nm(k))}${set?`<img loading="lazy" alt="${esc(nm(k))}" src="${url}_SM.png" onerror="if(this.dataset.f)this.remove();else{this.dataset.f=1;this.src='${url}.png'}">`:''}</span>`;
 }
-const typen=new Set(); let nurDE=false, max=120, ev=null, dl=null, Q, deck=null, art='', karte, filter='', sp='de';
+const typen=new Set(); let nurDE=true, max=120, ev=null, dl=null, Q, deck=null, art='', karte, filter='', sp='de';
 const EN={'Datenquellen':'Data sources','keine Daten':'no data','Karten':'Cards','Karte':'Card','Alle Decks':'All decks','Alle Quellen':'All sources','Letzte 14 Tage gegenüber den 14 Tagen davor':'Last 14 days vs. the 14 days before','Keine Aufsteiger oder noch zu wenig Daten.':'No risers, or not enough data yet.','Bei uns schon spielbar':'Already playable here','Japan: alle Listen':'Japan: all lists','keine Matchdaten, daher keine Winrates':'no match data, so no win rates','Mehr anzeigen':'Show more','Platz':'Place','Spieler':'Player','Bilanz':'Record','Decklisten ansehen':'View decklists','Liste kopieren':'Copy list','Kopiert':'Copied','In keiner erfassten Liste gespielt.':'Not played in any recorded list.','Veränderung':'Change','Anteil am Feld':'Meta share','Offiziell':'Official','Winrate ohne Karte':'Win rate without card','Analyse':'Analysis','Alle':'All','Energie':'Energy','Schließen':'Close','Karte suchen …':'Search card …','Turniere':'tournaments','Decklisten':'decklists','der Listen':'of lists','Winrate mit Karte':'Win rate with card','Spiele':'matches','Listen':'Lists','Anteil':'Share','Ø Kopien':'Avg. copies','Alle Decks mit dieser Karte':'All decks with this card','Gegner':'Opponent','S / N / U':'W / L / T','Mit Karte':'With card','Ohne (Spiele)':'Without (matches)','Ohne Mirrors. Unentschieden zählt 1/3. Blass: unter 20 Spiele.':'Mirrors excluded. A tie counts 1/3. Faded: fewer than 20 matches.','Keine Daten vorhanden.':'No data available.','Online':'Online','Vor Ort':'In person'};
 const t=x=>sp==='en'?(EN[x]||x):x;
 try{sp=localStorage.getItem('sprache')||(navigator.language.startsWith('de')?'de':'en')}catch(e){}
@@ -212,7 +212,7 @@ const rate=r=>(r[0]+r[2]/3)/n(r);
 const rein=k=>k.replace(/ \([^()]*\)$/,'');
 const lesen=()=>{try{return JSON.parse(localStorage.getItem('tagebuch'))||[]}catch(e){return[]}};
 const schreiben=x=>{try{localStorage.setItem('tagebuch',JSON.stringify(x))}catch(e){}};
-const namen=()=>[['feld','🎯 '+L('Feld-Rechner','Field calculator')],['tech','🔍 '+L('Tech-Finder','Tech finder')],['check','📋 '+L('Meine Liste','My list')],['odds','🎲 '+L('Konsistenz','Consistency')],['log','📓 '+L('Testtagebuch','Test log')]];
+const namen=()=>[['feld','🎯 '+L('Feld-Rechner','Field calculator')],['tech','🔍 '+L('Tech-Finder','Tech finder')],['check','📋 '+L('Meine Liste','My list')],['odds','🎲 '+L('Konsistenz','Consistency')],['log','📓 '+L('Testtagebuch','Test log')],['bauen','🧩 '+L('Bau mir mein Deck','Build my deck')]];
 function tools(){
   const decks=Object.keys(Q.decks).sort((a,b)=>Q.decks[b].listen-Q.decks[a].listen);
   if(!Q.decks[my])my=decks[0]||'';
@@ -364,7 +364,7 @@ let gruppe={};
 // 2: Varianten eines Decks zusammenfassen (kürzester enthaltener Deckname ist der Haupttyp)
 function gruppiere(A){
   const namen=Object.keys(A.decks).sort((a,b)=>worte(a).length-worte(b).length||A.decks[b].listen-A.decks[a].listen);
-  const g=d=>gruppe[d]??=namen.find(x=>x!==d&&worte(x).length<worte(d).length&&worte(x).every(w=>worte(d).includes(w)))||d;
+  const g=d=>gruppe[d]??=namen.find(x=>x!==d&&worte(x).length<worte(d).length&&!/toxtricity/i.test(d)&&worte(x).every(w=>worte(d).includes(w)))||d;
   gruppe={};namen.forEach(g);
   const add3=(a={},b={},f)=>{const z={...a};for(const[k,v]of Object.entries(b)){const n_=f?f(k):k;z[n_]=z[n_]?z[n_].map((x,i)=>x+v[i]):v}return z};
   const um=(o)=>{const z={};for(const[d,v]of Object.entries(o)){const x=g(d),a=z[x]||{listen:0,kopien:0};
@@ -463,7 +463,7 @@ const setzen=()=>{const b=nav.querySelector('button.an');if(!b)return;
   const i=knoepfe.indexOf(b);if(i===vorher)return;
   // Inhalt schwenkt aus der passenden Richtung herein
   if(!matchMedia('(prefers-reduced-motion:reduce)').matches)for(const id of ['galerie','trend','tools'])
-    document.getElementById(id).animate?.([{opacity:0,transform:`translateX(${i>vorher?60:-60}px)`},{opacity:1,transform:'none'}],{duration:160,easing:'ease-out'});
+    document.getElementById(id).animate?.([{opacity:0,transform:`translateX(${i>vorher?60:-60}px)`},{opacity:1,transform:'none'}],{duration:320,easing:'ease-out'});
   vorher=i};
 new MutationObserver(setzen).observe(nav,{subtree:true,attributes:true,childList:true,characterData:true,attributeFilter:['class']});
 addEventListener('resize',setzen);document.fonts?.ready.then(setzen);setzen()}
@@ -630,6 +630,9 @@ function baue(w){
   const beste=rang.filter(x=>x.t===rang[0].t), typ={};for(const x of beste)typ[x.p[3]]=(typ[x.p[3]]||0)+1;
   const d=Object.keys(typ).sort((a,b)=>typ[b]-typ[a])[0], basis_=beste.filter(x=>x.p[3]===d).slice(0,30);
   const deck_=new Map([...w].map(([n_,z])=>[n_,istEnergie(n_)?z:Math.min(4,z)]));
+  for(const n_ of w.keys()){if(Q.bilder[D.key[n_]]?.[0]!=='pokemon')continue;const mit=D.listen_.filter(x=>x.c[n_]);
+    for(const m of new Set(mit.flatMap(x=>Object.keys(x.c)))){if(deck_.has(m)||Q.bilder[D.key[m]]?.[0]!=='pokemon')continue;
+      const hat=mit.filter(x=>x.c[m]);if(hat.length/mit.length>=.75)deck_.set(m,Math.round(hat.reduce((a,x)=>a+x.c[m],0)/hat.length))}}
   let rest=60-[...deck_.values()].reduce((a,b)=>a+b,0);
   const plaetze=[];for(const n_ of new Set(basis_.flatMap(x=>Object.keys(x.c)))){
     for(let i=(deck_.get(n_)||0)+1;i<=Math.max(...basis_.map(x=>x.c[n_]||0));i++)plaetze.push([n_,basis_.filter(x=>(x.c[n_]||0)>=i).length/basis_.length-i/1000])}
@@ -657,7 +660,7 @@ function auswahl(){
   document.getElementById('auswahl').innerHTML=Object.keys(D.key).filter(n_=>(n_+' '+zeigName(n_)).toLowerCase().includes(s)).sort((a,b)=>(oft[b]||0)-(oft[a]||0)).slice(0,24)
     .map(n_=>`<button draggable="true" data-neu="${esc(n_)}">${bild(D.key[n_])}</button>`).join('');
 }
-function nimm(n_){if(!D.key[n_])return;wahl[art].set(n_,Math.max(1,+document.getElementById('kanz').value||1));zeichne()}
+function nimm(n_){if(!D.key[n_])return;wahl[art].set(n_,(wahl[art].get(n_)||0)+Math.max(1,+document.getElementById('kanz').value||1));zeichne()}
 document.getElementById('suche').addEventListener('input',()=>{if(art==='bauen'||art==='finden')auswahl()});
 box.addEventListener('dragstart',e=>{const b=e.target.closest('[data-neu]');if(b)e.dataTransfer.setData('text/plain',b.dataset.neu)});
 box.addEventListener('dragover',e=>{if(e.target.closest('#ziel'))e.preventDefault()});
@@ -734,4 +737,116 @@ detailEl.addEventListener('click',e=>{
   if(z){const x=treffer[z.dataset.tl];for(const f of['bilder','de','img'])Q[f]={...DATEN[x.q][f],...Q[f]};zeig(x);document.getElementById('dlg').scrollTop=0}
 });}
 galerie();
-</script></body></html>
+</script><style>
+[hidden]{display:none!important}
+nav{display:grid!important;grid-template-columns:repeat(6,auto);width:fit-content;overflow:visible!important}
+#zurueckF{margin-right:8px}.xlink{color:inherit;margin-left:8px}
+.seite{display:block!important;width:250px;transition:transform .8s cubic-bezier(.7,0,.2,1),visibility .8s;z-index:2}
+body:not(.heim) #links{transform:translateX(-115%);visibility:hidden}body:not(.heim) #rechts{transform:translateX(115%);visibility:hidden}
+@media(min-width:1500px){body:not(.heim) .seite{transform:none!important;visibility:visible!important}}
+body.heim{padding:0!important}body.heim .seite{top:250px!important}
+body.heim #links{transform:translateX(calc(50vw - 100% - 22px))}body.heim #rechts{transform:translateX(calc(22px + 100% - 50vw))}
+body.heim :is(.leiste,#galerie,#trend,#tools,#bau,#unter,#mehr,#quellen){display:none!important}
+@media(max-width:640px){
+ nav{left:4px!important;right:4px!important;width:auto!important;grid-template-columns:repeat(6,1fr);border-radius:18px!important}
+ nav button{font-size:10.5px!important;padding:8px 1px!important;white-space:normal!important;line-height:1.15;min-width:0}#pille{border-radius:12px!important}
+ .seite{width:calc(50vw - 12px)!important;padding:8px!important;bottom:84px!important}#links{left:8px!important}#rechts{right:8px!important}
+ body.heim #links,body.heim #rechts{transform:none}body.heim .seite{top:200px!important}.seite button{font-size:11px!important;padding:8px!important}}
+</style>
+<script>
+{const g=i=>document.getElementById(i), det=g('detail'), dlg=g('dlg');
+// Kopfzeile: X-Link, Startseite
+const by=[...document.querySelectorAll('h1+div')][0];by.insertAdjacentHTML('beforeend','<a class="xlink" href="https://x.com/HullewaTCG" target="_blank" rel="noopener">𝕏 @HullewaTCG</a>');
+document.body.classList.add('heim');document.querySelector('h1').style.cursor='pointer';document.querySelector('h1').onclick=()=>document.body.classList.add('heim');
+document.querySelector('[data-a="bauen"]')?.remove();
+document.querySelector('nav').addEventListener('click',e=>{if(e.target.closest('[data-a]:not([data-a="tools"])')){document.body.classList.remove('heim');g('suche').value='';max=120;galerie()}});
+document.addEventListener('click',e=>{if(e.target.closest('#menu [data-w]'))document.body.classList.remove('heim')},true);
+
+const altG=galerie;galerie=function(){
+  if(art==='tools'&&tool==='bauen')art='bauen';
+  altG();
+  if(art==='bauen')document.querySelectorAll('[data-a]').forEach(x=>x.classList.toggle('an',x.dataset.a==='tools'));
+  if(art==='turniere')document.querySelectorAll('[data-tn]').forEach(b=>{const p=DATEN[tArt].turniere[b.dataset.tn][3]?.find(x=>x[0]===1);if(p)b.insertAdjacentHTML('beforeend',`<br><small>🏆 ${mini(tArt,p)} ${esc(dn(p[3]))}</small>`)});
+};
+// Deutsche Decknamen aus allen Quellen
+let paare=null;
+dn=function(d){
+  if(sp!=='de')return d;
+  paare??=Object.entries(Object.assign({'Sharpedo':'Tohaido'},...Object.values(DATEN).map(x=>x.de||{}))).map(x=>x.map(y=>roh(y).replace(/[- ](ex|EX)$/,''))).filter(([a,b])=>a!==b).sort((a,b)=>b[0].length-a[0].length);
+  for(const[a,b]of paare){const i=d.toLowerCase().indexOf(a.toLowerCase());if(i>=0)d=d.slice(0,i)+b+d.slice(i+a.length)}
+  return d;
+};
+// Feste Bilder für Sonderfälle
+const fest=[[/basic box/i,[/ogerpon.* ex/i,/lillie.s clefairy ex/i]],[/sharpedo/i,[/sharpedo ex/i]],[/^other$|^andere$/i,[/^pok. doll|^substitute/i]]];
+const altK=namenskarten;namenskarten=function(d){
+  const f=fest.find(x=>x[0].test(d));if(!f)return altK(d);
+  const k=f[1].map(r=>Object.keys(Q.bilder).find(k=>r.test(roh(k)))).filter(Boolean);
+  return f[0].test('sharpedo')&&/toxtricity/i.test(d)?altK(d):k.length?k:altK(d);
+};
+// Fenster-Stapel
+const stapel=[],zur=document.createElement('button');zur.id='zurueckF';zur.textContent='← Zurück';zur.hidden=true;g('zu').before(zur);
+g('zu').textContent='✕ Alle schließen';
+det.addEventListener('click',()=>{const alt=[...det.childNodes],z={karte,deck,dl,ev,variante};setTimeout(()=>{if(alt[0]&&det.firstChild!==alt[0]){stapel.push({alt,z});zur.hidden=false}})},true);
+zur.onclick=()=>{const x=stapel.pop();if(!x)return;det.replaceChildren(...x.alt);({karte,deck,dl,ev,variante}=x.z);zur.hidden=!stapel.length};
+dlg.addEventListener('close',()=>{stapel.length=0;zur.hidden=true});
+// Karte in einer Deckliste antippen -> Kartenseite
+det.addEventListener('click',e=>{const b=e.target.closest('.liste .bild,.namen .bild');if(!b)return;const k=Object.keys(Q.bilder).find(k=>nm(k)===b.textContent);if(!k||!Q.karten[k])return;karte=k;deck=null;dl=ev=null;filter='';detail();dlg.scrollTop=0});
+// Trends: Deck antippen -> Deckseite
+g('trend').addEventListener('click',e=>{if(e.target.closest('[data-k]'))return;const td=e.target.closest('td');if(!td)return;const d=Object.keys(Q.decks).find(d=>[...td.parentNode.cells].some(c=>c.textContent===dn(d)));if(d){deck=d;dl=ev=null;variante='';detail();dlg.showModal()}});
+// Variantenkarte neben der Auswahl zeigen
+const altD=detail;detail=function(){altD();if(deck&&!dl&&variante)det.querySelector('#var')?.insertAdjacentHTML('afterend',`<div class="namen">${bild(variante)}</div>`)};
+det.addEventListener('change',e=>{if(e.target.id==='var'&&variante)det.querySelector('#var')?.insertAdjacentHTML('afterend',`<div class="namen">${bild(variante)}</div>`)});
+// Große Karten im Deckbau ziehen oder antippen
+const bau=g('bau');new MutationObserver(()=>bau.querySelectorAll('.liste .bild').forEach(b=>{const k=Object.keys(Q.bilder).find(k=>nm(k)===b.textContent);if(k){const h_=b.closest('.liste>span');h_.dataset.neu=roh(k);h_.draggable=true}})).observe(bau,{childList:true,subtree:true});
+bau.addEventListener('click',e=>{const x=e.target.closest('.liste>span[data-neu]');if(x){const n_=x.dataset.neu,i=g('auswahl').querySelector(`[data-neu="${CSS.escape(n_)}"]`);if(i)i.click();else{g('suche').value=n_;g('suche').dispatchEvent(new Event('input'));g('auswahl').querySelector('[data-neu]')?.click()}}});}
+</script><style>
+/* Quellenauswahl im Fenster: Kästchen und Name bilden je einen Knopf */
+#detail label{display:inline-flex;align-items:center;gap:8px;margin:0 8px 8px 0;padding:8px 14px;border:1px solid var(--li);border-radius:99px;cursor:pointer;white-space:nowrap}
+#detail label:has(input:checked){border-color:var(--ak);background:color-mix(in srgb,var(--ak) 22%,transparent)}
+#detail label input{width:18px;height:18px;margin:0;padding:0;flex:none;min-width:0;accent-color:var(--ak)}
+#detail #sort{display:block;margin:4px 0 8px}
+/* Startseite */
+#start{display:none;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px;max-width:760px;margin:8px auto}
+body.heim #start{display:grid}body.heim .seite{display:none!important}
+body.heim #pille{opacity:0}body.heim nav button.an{color:var(--tx)!important}
+.spalte{background:var(--fl);border-radius:18px;border-top:4px solid var(--ak);padding:14px}.spalte h3{margin:0 0 10px;text-align:center}
+.spalte button{display:flex;justify-content:space-between;gap:8px;width:100%;text-align:left;border-radius:10px;margin:6px 0}
+@media(max-width:640px){#start{gap:8px}.spalte{padding:8px}.spalte button{flex-direction:column;gap:2px;font-size:12px;padding:8px}}
+</style>
+<script>
+{const g=i=>document.getElementById(i), nav=document.querySelector('nav'), start_=document.createElement('div');start_.id='start';g('galerie').before(start_);
+const fuellen=()=>{start_.innerHTML=['links','rechts'].map(i=>`<section class="spalte">${g(i).innerHTML.replace(/ · /g,' ')}</section>`).join('')};
+const heim=()=>{document.body.classList.add('heim');document.body.dataset.r='';nav.querySelectorAll('.an').forEach(x=>x.classList.remove('an'));art='';g('suche').value='';g('menu').hidden=true;galerie();fuellen();scrollTo(0,0)};
+const vorG=galerie;galerie=function(){vorG();if(document.body.classList.contains('heim')){nav.querySelectorAll('.an').forEach(x=>x.classList.remove('an'));fuellen()}};
+document.querySelector('h1').onclick=heim;
+// Schiebetüren: die zwei Spalten gleiten beim Verlassen nach außen
+let tueren=[];
+document.addEventListener('click',e=>{
+  const reiter=e.target.closest('nav [data-a]');
+  if(reiter&&reiter.classList.contains('an')&&!document.body.classList.contains('heim')&&reiter.dataset.a!=='tools'){e.stopPropagation();heim();return}
+  tueren=document.body.classList.contains('heim')?[...start_.children].map(x=>[x.cloneNode(true),x.getBoundingClientRect()]):[];
+  setTimeout(()=>{if(document.body.classList.contains('heim'))return;
+    tueren.forEach(([x,r],i)=>{x.style.cssText=`position:fixed;left:${r.left}px;top:${r.top}px;width:${r.width}px;height:${r.height}px;margin:0;z-index:4;pointer-events:none;overflow:hidden`;document.body.append(x);
+      const a=x.animate?.([{transform:'none'},{transform:`translateX(${i?innerWidth-r.left:-r.right}px)`}],{duration:matchMedia('(prefers-reduced-motion:reduce)').matches?1:650,easing:'cubic-bezier(.7,0,.25,1)'});
+      a?a.onfinish=()=>x.remove():x.remove()});
+    if(tueren.length===2){const[[,L],[,R]]=tueren, zeit={duration:matchMedia('(prefers-reduced-motion:reduce)').matches?1:650,easing:'cubic-bezier(.7,0,.25,1)'};
+      for(const el of document.querySelector('main').children){
+        if(el.matches('h1,h1+div,#info,nav,dialog,#start,script,style')||el.hidden)continue;
+        const b=el.getBoundingClientRect();
+        el.animate?.([{clipPath:`inset(-20px ${b.right-R.left}px -20px ${L.right-b.left}px)`},{clipPath:`inset(-20px ${b.right-innerWidth}px -20px ${-b.left}px)`}],zeit)}
+      document.querySelectorAll('.seite').forEach(el=>el.animate?.([{opacity:0},{opacity:0,offset:.7},{opacity:1}],{duration:zeit.duration+250}))}
+    tueren=[]},0);
+},true);
+start_.addEventListener('click',e=>{const b=e.target.closest('[data-d]');if(b){deck=b.dataset.d;variante='';dl=ev=null;detail();g('dlg').showModal()}});
+heim();}
+</script><style>
+body{transition:--ak .45s ease!important}
+#pille{transition:translate .4s cubic-bezier(.34,1.35,.5,1),width .4s ease,opacity .2s!important;will-change:translate}
+@media(max-width:640px){
+ main{overflow-x:clip;padding-bottom:calc(110px + env(safe-area-inset-bottom))!important}
+ #start{grid-template-columns:repeat(2,minmax(0,1fr));margin:8px 0}.spalte{min-width:0;overflow-wrap:anywhere}
+ h1{font-size:34px!important;padding-top:52px!important}
+ #quellen{font-size:13px}.leiste{max-width:100%}.roll{max-width:100%;overflow-x:auto}
+ #detail .namen .bild{width:90px}#detail label{padding:6px 10px;font-size:13px}
+}
+</style></body></html>
