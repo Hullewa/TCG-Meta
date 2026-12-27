@@ -107,6 +107,33 @@ if(window.JPKARTEN&&typeof DATEN!=='undefined'){const J=DATEN['City League JP']?
   J.bilder={...J.bilder,...JPKARTEN.bilder};J.img={...J.img,...JPKARTEN.img}}
 </script>
 <script>
+// Alle Drucke mit gleichem Namen (auch japanische) zu einer Karte zusammenführen; nicht japanisch hat Vorrang
+if(typeof DATEN!=='undefined'){
+  const rn=k=>k.replace(/ \([^()]*\)$/,''), jp=(D,k)=>(D.img?.[k]||'').includes('/tpc/');
+  const jpSets=new Set(Object.values(window.JPKARTEN?.bilder||{}).map(b=>b[1])), alle=Object.values(DATEN);
+  const da=new Set();for(const D of alle)for(const[k,b]of Object.entries(D.bilder||{}))if(!jpSets.has(b[1])&&!jp(D,k))da.add(rn(k));
+  const art_={};for(const D of alle)for(const[k,b]of Object.entries(D.bilder||{}))art_[k]=b[0];
+  const K=k=>art_[k]==='pokemon'&&!/ ex$/i.test(rn(k))?k:rn(k);
+  const plus_=(a,b)=>a?a.map((x,i)=>x+b[i]):[...b];
+  const gg=(z={},o={})=>{for(const[g,r]of Object.entries(o))z[g]=plus_(z[g],r);return z};
+  for(const D of alle){
+    const karten={},bilder={},de={},img={},rang={};
+    for(const[k,v]of Object.entries(D.karten||{})){const z=karten[K(k)]??={};
+      for(const[d,x]of Object.entries(v)){const y=z[d]??={listen:0,kopien:0,gegen:{}};
+        y.listen=Math.min(y.listen+x.listen,D.decks[d]?.listen||y.listen+x.listen);y.kopien+=x.kopien;gg(y.gegen,x.gegen)}}
+    for(const[k,b]of Object.entries(D.bilder||{})){const n_=K(k),w=Object.values(D.karten?.[k]||{}).reduce((a,x)=>a+x.listen,0)+(jpSets.has(b[1])||jp(D,k)?-1e9:0);
+      if(!(n_ in rang)||w>rang[n_]){rang[n_]=w;bilder[n_]=b;delete img[n_];if(D.img?.[k]&&!(da.has(n_)&&jp(D,k)))img[n_]=D.img[k]}
+      if(D.de?.[k])de[n_]=n_===k?D.de[k]:rn(D.de[k])}
+    D.karten=karten;D.bilder=bilder;D.de=de;D.img=img;
+    for(const e of D.turniere||[]){
+      for(const p of e[3]||[]){const m=new Map();for(const[c,k]of p[4])m.set(K(k),(m.get(K(k))||0)+c);p[4]=[...m].map(([k,c])=>[c,k])}
+      if(e[4]){const k_={};for(const[k,v]of Object.entries(e[4].k))gg(k_[K(k)]??={},v);e[4].k=k_}
+    }
+  }
+}
+</script>
+
+<script>
 const $=id=>document.getElementById(id), esc=s=>String(s).replace(/[&<>"]/g,c=>`&#${c.charCodeAt(0)};`);
 const plus=(a,b)=>a.map((x,i)=>x+b[i]), n=r=>r[0]+r[1]+r[2];
 const wr=r=>n(r)?`<span class="${(r[0]+r[2]/3)/n(r)>=.5?'gut':'schlecht'}">${((r[0]+r[2]/3)/n(r)*100).toFixed(1)} %</span> <small style="opacity:.6">±${pm(r)}</small>`:'–';
@@ -365,7 +392,7 @@ h1 b{animation:glanz 5s ease-in-out infinite}@keyframes glanz{50%{filter:drop-sh
 </style>
 
 <script>
-const roh=k=>k.replace(/ \([^()]*\)$/,''), worte=d=>d.toLowerCase().split(/\s+/).filter(w=>w!=='ex'&&w!=='mega');
+const roh=k=>k.replace(/ \([^()]*\)$/,''), worte=d=>d.toLowerCase().replace(/\bmega\b ?/g,'').trim().replace(/\s+z\b/g,'-z').split(/\s+/).filter(w=>w!=='ex'&&w!=='mega');
 let gruppe={};
 // 2: Varianten eines Decks zusammenfassen (kürzester enthaltener Deckname ist der Haupttyp)
 function gruppiere(A){
@@ -516,7 +543,7 @@ let basisSet=null;
 function waehle(d,karten,anzahl){ // karten: [Schlüssel, Kopien]
   basisSet??=basics();
   const nach=karten.sort((a,b)=>b[1]-a[1]);
-  let t_=worte(d).map(w=>nach.find(([k])=>roh(k).toLowerCase().includes(w))?.[0]).filter(Boolean);
+  let t_=worte(d).map(w=>nach.find(([k])=>{const r_=roh(k).toLowerCase();return r_.includes(w.replace('-z',' z'))&&(w.endsWith('-z')||!r_.includes(w+' z'))})?.[0]).filter(Boolean);
   if(!t_.length){const evo=nach.filter(([k])=>!basisSet.has(roh(k)));t_=(evo.length?evo:nach).map(x=>x[0])}
   const namen=new Set();return t_.filter(k=>!namen.has(roh(k))&&namen.add(roh(k))).slice(0,anzahl);
 }
@@ -824,7 +851,9 @@ body.heim #pille{opacity:0}body.heim nav button.an{color:var(--tx)!important}
 </style>
 <script>
 {const g=i=>document.getElementById(i), nav=document.querySelector('nav'), start_=document.createElement('div');start_.id='start';g('galerie').before(start_);
-const fuellen=()=>{start_.innerHTML=['links','rechts'].map(i=>`<section class="spalte">${g(i).innerHTML.replace(/ · /g,' ')}</section>`).join('')};
+const startKnopf=()=>{const k=Object.entries(Q.karten).filter(([k])=>Q.bilder[k]?.[0]==='pokemon').map(([k,v])=>[k,Object.values(v).reduce((a,x)=>a+x.listen,0)]).sort((a,b)=>b[1]-a[1])[0]?.[0];
+  return `<button id="los">${k?`<span class="loskarte">${bild(k)}</span>`:''}<b>${L('Datenbank öffnen','Open database')} ➜</b><small>${L('Hier tippen','Tap here')}</small></button>`};
+const fuellen=()=>{start_.innerHTML=['links','rechts'].map(i=>`<section class="spalte">${g(i).innerHTML.replace(/ · /g,' ')}</section>`).join(startKnopf())};
 const heim=()=>{document.body.classList.add('heim');document.body.dataset.r='';nav.querySelectorAll('.an').forEach(x=>x.classList.remove('an'));art='';g('suche').value='';g('menu').hidden=true;galerie();fuellen();scrollTo(0,0)};
 const vorG=galerie;galerie=function(){vorG();if(document.body.classList.contains('heim')){nav.querySelectorAll('.an').forEach(x=>x.classList.remove('an'));fuellen()}};
 document.querySelector('h1').onclick=heim;
@@ -833,7 +862,7 @@ let tueren=[];
 document.addEventListener('click',e=>{
   const reiter=e.target.closest('nav [data-a]');
   if(reiter&&reiter.classList.contains('an')&&!document.body.classList.contains('heim')&&reiter.dataset.a!=='tools'){e.stopPropagation();heim();return}
-  tueren=document.body.classList.contains('heim')?[...start_.children].map(x=>[x.cloneNode(true),x.getBoundingClientRect()]):[];
+  tueren=document.body.classList.contains('heim')?[...start_.querySelectorAll('.spalte')].map(x=>[x.cloneNode(true),x.getBoundingClientRect()]):[];
   },true);
 document.addEventListener('click',()=>{if(document.body.classList.contains('heim'))return;
     tueren.forEach(([x,r],i)=>{x.style.cssText=`position:fixed;left:${r.left}px;top:${r.top}px;width:${r.width}px;height:${r.height}px;margin:0;z-index:4;pointer-events:none;overflow:hidden`;document.body.append(x);
@@ -846,7 +875,7 @@ document.addEventListener('click',()=>{if(document.body.classList.contains('heim
         el.animate?.([{clipPath:`inset(-20px ${b.right-R.left}px -20px ${L.right-b.left}px)`},{clipPath:`inset(-20px ${b.right-innerWidth}px -20px ${-b.left}px)`}],zeit)}
       document.querySelectorAll('.seite').forEach(el=>el.animate?.([{opacity:0},{opacity:0,offset:.7},{opacity:1}],{duration:zeit.duration+250}))}
     tueren=[]});
-start_.addEventListener('click',e=>{const b=e.target.closest('[data-d]');if(b){deck=b.dataset.d;variante='';dl=ev=null;detail();g('dlg').showModal()}});
+start_.addEventListener('click',e=>{if(e.target.closest('#los')){nav.querySelector('[data-a=""]').click();return}const b=e.target.closest('[data-d]');if(b){deck=b.dataset.d;variante='';dl=ev=null;detail();g('dlg').showModal()}});
 heim();}
 </script><style>
 body{transition:--ak .45s ease!important}
@@ -883,4 +912,21 @@ dn=merke(dn);deckGesamt=merke(deckGesamt);{const k=merke(namenskarten);namenskar
 leitkarte=()=>null;
 // Suche erst nach kurzer Tipppause ausführen
 const f=document.getElementById('suche'),alt=f.oninput;if(alt){let z;f.oninput=e=>{clearTimeout(z);z=setTimeout(()=>alt.call(f,e),130)}}}
+</script><style>
+#start{grid-template-columns:minmax(0,1fr) auto minmax(0,1fr)!important;max-width:1000px!important;align-items:center}.spalte{align-self:stretch}
+#los{display:flex;flex-direction:column;align-items:center;gap:10px;background:none;border:0;padding:10px;cursor:pointer}
+.loskarte{display:block;width:150px;border-radius:10px;padding:5px;background:conic-gradient(#ffd23f,#ff7a59,#c58bff,#4fc3ff,#5ee08a,#ffd23f);animation:schweb 3s ease-in-out infinite}
+#los:hover .loskarte{scale:1.07;rotate:-3deg}@keyframes schweb{50%{translate:0 -10px}}
+#los b{background:var(--ak);color:#111;border-radius:99px;padding:12px 22px;font-size:18px;white-space:nowrap;animation:ruf 1.8s ease-out infinite}
+@keyframes ruf{0%{box-shadow:0 0 0 0 var(--ak)}100%{box-shadow:0 0 0 18px transparent}}#los small{color:var(--mu)}
+@media(max-width:640px){#start{grid-template-columns:repeat(2,minmax(0,1fr))!important}#los{grid-column:1/-1;order:-1}.loskarte{width:104px}}
+/* Dezente, aufsteigende Energiefunken */
+#bg i.funke{position:absolute;bottom:-20px;width:var(--g);height:var(--g);border-radius:50%;background:var(--f);box-shadow:0 0 12px 3px var(--f);opacity:0;animation:auf_ var(--t) linear var(--v) infinite}
+@keyframes auf_{10%{opacity:.55}80%{opacity:.35}to{transform:translate(var(--x),-108vh);opacity:0}}
+@media(prefers-reduced-motion:reduce){#bg i.funke,.loskarte,#los b{animation:none}}
+</style>
+<script>
+{const bg=document.getElementById('bg'),f=['#ffd23f','#ff7a59','#c58bff','#4fc3ff','#5ee08a'];
+for(let i=0;i<18;i++){const e=document.createElement('i');e.className='funke';
+  e.style.cssText=`left:${(i*5.6+Math.random()*4)}%;--g:${3+Math.random()*5}px;--f:${f[i%5]};--t:${16+Math.random()*18}s;--v:-${Math.random()*30}s;--x:${Math.random()*120-60}px`;bg.append(e)}}
 </script></body></html>

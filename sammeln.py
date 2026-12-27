@@ -35,6 +35,15 @@ def add(ziel, key, i):
     ziel.setdefault(key, [0, 0, 0])[i] += 1
 
 def verarbeite(q, standings, pairings, plaetze=16):
+    for x in standings:  # Mega Lucario Z / Mega Absol Z sind eigene Decks
+        d, l = x.get("deck"), x.get("decklist")
+        if not d or not l: continue
+        namen = [k["name"] for k in l.get("pokemon") or []]
+        for mon in ("Lucario", "Absol"):
+            hat_z = any(f"{mon} Z ex" in n for n in namen)
+            normal = any(n == f"Mega {mon} ex" for n in namen)
+            if mon in d["name"] and f"{mon} Z" not in d["name"] and hat_z and not normal:
+                d = x["deck"] = {**d, "name": d["name"].replace(mon, mon + " Z", 1)}
     for x in standings:  # Riffex nach Partner trennen
         d, l = x.get("deck"), x.get("decklist")
         if d and l and "Toxtricity" in d["name"]:
