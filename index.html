@@ -102,7 +102,10 @@ td,th{padding:7px 4px;font-size:13px}td small{display:block}
 <dialog id="dlg"><button id="zu">✕ <span data-t="Schließen">Schließen</span></button><div id="detail"></div></dialog>
 </main>
 <script>window.onerror=m=>{document.getElementById("info").textContent="Fehler: "+m}</script>
-<script src="daten.js"></script>
+<script src="daten.js"></script><script src="jp.js"></script><script>
+if(window.JPKARTEN&&typeof DATEN!=='undefined'){const J=DATEN['City League JP']??={turniere:[],decks:{},karten:{},bilder:{}};
+  J.bilder={...J.bilder,...JPKARTEN.bilder};J.img={...J.img,...JPKARTEN.img}}
+</script>
 <script>
 const $=id=>document.getElementById(id), esc=s=>String(s).replace(/[&<>"]/g,c=>`&#${c.charCodeAt(0)};`);
 const plus=(a,b)=>a.map((x,i)=>x+b[i]), n=r=>r[0]+r[1]+r[2];
