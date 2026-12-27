@@ -870,11 +870,11 @@ function springe(los){
   if(springt)return;
   if(!karte_.animate||matchMedia('(prefers-reduced-motion:reduce)').matches)return weiter();
   springt=true;karte_.style.animation='none';
-  karte_.animate([{transform:'none'},{transform:'translateY(14px) scale(1.04,.94)',offset:.14},{transform:'translateY(-70px) rotate(-12deg)',offset:.45},{transform:'translateY(0) rotate(70deg)',offset:.68},{transform:'translateY(260px) rotate(165deg)'}],{duration:900,easing:'ease-in-out',fill:'forwards'});
+  karte_.animate([{transform:'none'},{transform:'translateY(18px) scale(1.07,.9)',offset:.14},{transform:'translateY(-190px) rotate(45deg)',offset:.42,easing:'ease-in-out'},{transform:'translateY(-175px) rotate(140deg)',offset:.56,easing:'ease-in'},{transform:'translateY(0) rotate(180deg)',offset:.77},{transform:'translateY(280px) rotate(180deg)'}],{duration:1150,easing:'ease-out',fill:'forwards'});
   setTimeout(()=>{for(let i=0;i<16;i++){const t_=document.createElement('i');t_.className='tropfen';teich.append(t_);
       const x=(i-7.5)*13,y=40+Math.random()*60;t_.animate([{transform:'translate(0,0)',opacity:1},{transform:`translate(${x*.6}px,${-y}px)`,opacity:.9,offset:.45},{transform:`translate(${x}px,10px)`,opacity:0}],{duration:550,easing:'ease-out',fill:'forwards'})}
-    teich.querySelector('.wasser').animate([{transform:'scale(1)'},{transform:'scale(1.25,1.5)'},{transform:'scale(1)'}],{duration:450})},600);
-  setTimeout(weiter,1150);
+    teich.querySelector('.wasser').animate([{transform:'scale(1)'},{transform:'scale(1.25,1.5)'},{transform:'scale(1)'}],{duration:450})},880);
+  setTimeout(weiter,1450);
 }
 const fuellen=()=>{start_.innerHTML=['links','rechts'].map(i=>`<section class="spalte">${g(i).innerHTML.replace(/ · /g,' ')}</section>`).join(startKnopf())};
 const heim=()=>{document.body.classList.add('heim');document.body.dataset.r='';nav.querySelectorAll('.an').forEach(x=>x.classList.remove('an'));art='';g('suche').value='';g('menu').hidden=true;galerie();fuellen();scrollTo(0,0)};
@@ -956,7 +956,7 @@ for(let i=0;i<18;i++){const e=document.createElement('i');e.className='funke';
 {const alt=dn;dn=d=>sp==='de'?alt(d).replace(/\bMega /g,'Mega-'):alt(d);
 const heim=document.body.classList.contains('heim');galerie();if(heim)document.querySelector('h1').click()}
 </script><style>
-.teich{position:relative;display:block;width:220px;padding:0 35px 34px}.tauch{display:block;clip-path:inset(-120px -80px -6px -80px)}
+.teich{position:relative;display:block;width:220px;padding:0 35px 34px}.tauch{display:block;clip-path:inset(-320px -80px -6px -80px)}
 .teich .loskarte{width:150px;margin:auto;position:relative}
 .wasser{position:absolute;left:0;right:0;bottom:6px;height:52px;border-radius:50%;z-index:2;background:radial-gradient(closest-side,#7fe3ffee,#2b8fe6dd 55%,#1b4fb0aa 80%,transparent);box-shadow:0 0 24px #4fc3ff66}
 .wasser::before,.wasser::after{content:"";position:absolute;inset:12px 22px;border:2px solid #ffffff99;border-radius:50%;animation:welle 2.4s ease-out infinite}.wasser::after{animation-delay:1.2s}
