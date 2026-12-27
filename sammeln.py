@@ -34,10 +34,10 @@ def merken(name, neu):
 def add(ziel, key, i):
     ziel.setdefault(key, [0, 0, 0])[i] += 1
 
-def verarbeite(q, standings, pairings):
+def verarbeite(q, standings, pairings, plaetze=16):
     top = []
     for s in sorted(standings, key=lambda x: x.get("placing") or 10**6):
-        if len(top) == 16: break
+        if len(top) == plaetze: break
         if not s.get("deck") or not s.get("decklist"): continue
         liste = []
         for art in ("pokemon", "trainer", "energy"):
@@ -246,18 +246,17 @@ def labs_matchups(seite, q):
             anzahl += 1
     print("Labs", m[1], "Matchups:", anzahl)
 
-LABS_SPIELER = 200  # Stichprobe pro Turnier, gleichmäßig über das ganze Feld
+LABS_SPIELER = 516  # beste Platzierungen pro Turnier
 
-def labs_spieler(seite, q):
-    """Karten-Winrates: Deckliste und Matches einzelner Spieler von Limitless Labs."""
+def labs_spieler(seite):
+    """Top-Spieler von Limitless Labs: Deckliste, Platzierung, Bilanz und Matches."""
     m = re.search(r"labs\.limitlesstcg\.com/(\d+)/standings", seite)
-    if not m: return
+    if not m: return []
     basis = f"https://labs.limitlesstcg.com/{m[1]}"
-    ids = list(dict.fromkeys(re.findall(rf'/{m[1]}/player/(\d+)', seite_laden(basis + "/standings"))))
-    ids = ids[::max(1, len(ids) // LABS_SPIELER)][:LABS_SPIELER]
+    ids = list(dict.fromkeys(re.findall(rf'/{m[1]}/player/(\d+)', seite_laden(basis + "/standings"))))[:LABS_SPIELER]
     arten = {re.sub(r" \([^()]*\)$", "", k): b[0] for x in quellen.values() for k, b in x.get("bilder", {}).items()}
-    bilder, spiele = q.setdefault("bilder", {}), 0
-    for pid in ids:
+    spieler = []
+    for rang, pid in enumerate(ids, 1):
         try:
             matches = seite_laden(f"{basis}/player/{pid}")
             liste = seite_laden(f"{basis}/player/{pid}/decklist")
@@ -265,40 +264,39 @@ def labs_spieler(seite, q):
             print("Spieler übersprungen:", pid, e)
             continue
         deck = icons(matches.split("<table")[0])
-        karten = set()
+        karten = {"pokemon": [], "trainer": [], "energy": []}
         for c in re.finditer(r'<a[^>]*href="[^"]*/cards/([A-Z0-9-]+)/(\w+)"[^>]*>(.*?)</a>', liste, re.S):
-            namen = [html.unescape(x) for x in re.findall(r'alt="([^"]*)"', c[3]) if not x.isdigit()]
-            if not namen: continue
-            name = namen[0]
-            art = arten.get(name) or ("energy" if name.endswith("Energy") else "pokemon")
-            key = f"{name} ({c[1]} {c[2]})" if art == "pokemon" else name
-            bilder.setdefault(key, [art, c[1], c[2]])
-            karten.add(key)
-        if not deck or not karten: continue
-        d = q["decks"].setdefault(deck, {"listen": 0, "gegen": {}})
+            alts = [html.unescape(x) for x in re.findall(r'alt="([^"]*)"', c[3])]
+            namen = [x for x in alts if not x.isdigit()]
+            anzahl = [int(x) for x in alts if x.isdigit()]
+            if not namen or not anzahl: continue
+            art = arten.get(namen[0]) or ("energy" if namen[0].endswith("Energy") else "pokemon")
+            karten[art].append({"count": anzahl[0], "name": namen[0], "set": c[1], "number": c[2]})
+        if not deck or not any(karten.values()): continue
+        spiele = []
         for zeile in re.findall(r"<tr.*?</tr>", matches, re.S):
             erg = re.search(r">\s*(Win|Loss|Tie)\s*<", zeile)
             gegner = icons(zeile)
-            if not erg or not gegner: continue
-            i = {"Win": 0, "Loss": 1, "Tie": 2}[erg[1]]
-            add(d.setdefault("basis", {}), gegner, i)
-            for key in karten:
-                k = q["karten"].setdefault(key, {}).setdefault(deck, {"listen": 0, "kopien": 0, "gegen": {}})
-                add(k["gegen"], gegner, i)
-            spiele += 1
-    print("Labs", m[1], "Spielermatches:", spiele, "aus", len(ids), "Spielern")
+            if erg and gegner: spiele.append((gegner, {"Win": 0, "Loss": 1, "Tie": 2}[erg[1]]))
+        titel = re.search(r"<title>\s*(.*?)\s*[•|–]", matches, re.S)
+        platz = re.search(r"(\d+)(?:st|nd|rd|th) place", matches)
+        bilanz = [sum(1 for _, i in spiele if i == k) for k in range(3)]
+        spieler.append({"player": pid, "name": html.unescape(titel[1]) if titel else "?", "placing": int(platz[1]) if platz else rang,
+                        "deck": {"name": deck}, "decklist": karten, "spiele": spiele,
+                        "record": {"wins": bilanz[0], "losses": bilanz[1], "ties": bilanz[2]}})
+    print("Labs", m[1], "Listen:", len(spieler), "von", len(ids))
+    return spieler
 
-def labs_teilnehmer(seite, q):
-    """Teilnehmerzahl (Masters) aus der Kopfzeile von Limitless Labs."""
-    m = re.search(r"labs\.limitlesstcg\.com/(\d+)/standings", seite)
-    if not m: return
-    text = html.unescape(re.sub("<.*?>", " ", seite_laden(f"https://labs.limitlesstcg.com/{m[1]}/decks")))
-    z = re.search(r"([\d][\d.,]*)\s*players", text, re.I)
-    if z:
-        q["turniere"][-1][2] = int(re.sub(r"\D", "", z[1]))
-        print("Labs", m[1], "Teilnehmer:", q["turniere"][-1][2])
-    else:
-        print("Labs", m[1], "Teilnehmer nicht gefunden")
+def labs_matches(q, spieler):
+    for s in spieler:
+        deck = s["deck"]["name"]
+        d = q["decks"][deck]
+        namen = {f"{k['name']} ({k['set']} {k['number']})" if art == "pokemon" else k["name"]
+                 for art, l in s["decklist"].items() for k in l}
+        for gegner, i in s["spiele"]:
+            add(d.setdefault("basis", {}), gegner, i)
+            for key in namen:
+                add(q["karten"][key][deck]["gegen"], gegner, i)
 
 def offizielle_turniere():
     basis = "https://limitlesstcg.com"
@@ -339,12 +337,22 @@ def offizielle_turniere():
             if not standings: continue
             q = quellen.setdefault("Offiziell", {"turniere": [], "decks": {}, "karten": {}})
             q["turniere"].append([name, tag, len(standings)])
-            verarbeite(q, standings, [])
+            voll = []
+            try:
+                voll = labs_spieler(turnierseite)
+            except Exception as e:
+                print("Labs-Listen fehlen:", name, e)
+            verarbeite(q, voll or standings, [], 516)
+            for x in voll:
+                c = q.setdefault("bilder", {})
+                for art, l in x["decklist"].items():
+                    for k in l:
+                        c.setdefault(f"{k['name']} ({k['set']} {k['number']})" if art == "pokemon" else k["name"], [art, k["set"], k["number"]])
+            labs_matches(q, voll)
             print("Offiziell", name, len(standings), "Listen")
             try:
                 labs_teilnehmer(turnierseite, q)
                 labs_matchups(turnierseite, q)
-                labs_spieler(turnierseite, q)
             except Exception as e:
                 print("Labs fehlt:", name, e)
         except Exception as e:

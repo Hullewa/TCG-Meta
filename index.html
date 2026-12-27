@@ -643,25 +643,31 @@ function finde(w){
   D.treffer=treffer.slice(0,50);
   return`<h3>${treffer.length} ${L('Listen enthalten alle Karten','lists contain all cards')}</h3>`+(treffer.length?tab([L('Platz','Place'),L('Spieler','Player'),'Deck',L('Turnier','Event'),L('Datum','Date')],D.treffer.map((x,i)=>`<tr data-t="${i}" style="cursor:pointer"><td>${x.p[0]}</td><td><a>${esc(x.p[1])}</a></td><td>${esc(dn(x.p[3]))}</td><td>${esc(x.e[0])}</td><td>${x.e[1]}</td></tr>`)):'');
 }
-function zeichne(){
+function zeichne(){ setTimeout(auswahl);
   D=daten();const w=wahl[art];
-  box.innerHTML=`<div class="leiste"><input list="kartenliste" id="kname" placeholder="${L('Kartenname (deutsch oder englisch)','Card name (German or English)')}"><input type="number" id="kanz" min="1" max="60" value="1"><button id="kplus">+ ${L('Hinzufügen','Add')}</button></div>
-  <datalist id="kartenliste">${Object.keys(D.key).map(n_=>`<option value="${esc(zeigName(n_))}">`).join('')}</datalist>
-  <p>${[...w].map(([n_,z])=>`<button data-weg="${esc(n_)}">${z}× ${esc(zeigName(n_))} ✕</button>`).join(' ')}</p><p id="kfehler"></p>`
+  box.innerHTML=`<div class="leiste"><span>${L('Anzahl','Copies')}</span><input type="number" id="kanz" min="1" max="60" value="1"></div>
+  <div id="ziel">${w.size?[...w].map(([n_,z])=>`<button data-weg="${esc(n_)}" title="${L('Entfernen','Remove')}">${bild(D.key[n_])}<b class="anz">${z}</b></button>`).join(''):L('Karten hierher ziehen oder antippen','Drag cards here or tap them')}</div>
+  <div id="auswahl"></div>`
   +(w.size?(art==='bauen'?baue(w):finde(w)):`<p>${L('Füge mindestens eine Karte hinzu.','Add at least one card.')}</p>`)
   +(art==='bauen'?`<p><small>${L('Der Bauplan wird aus echten Turnierlisten berechnet, nicht von einer KI erfunden.','The deck is calculated from real tournament lists, not invented by an AI.')}</small></p>`:'');
 }
-function hinzu(){
-  const x=document.getElementById('kname').value.trim().toLowerCase(), n_=D.label[x];
-  if(!n_){document.getElementById('kfehler').textContent=L('Karte nicht gefunden.','Card not found.');return}
-  wahl[art].set(n_,Math.max(1,+document.getElementById('kanz').value||1));zeichne();
+function auswahl(){
+  const s=document.getElementById('suche').value.trim().toLowerCase(), oft={};
+  for(const x of D.listen_)for(const n_ in x.c)oft[n_]=(oft[n_]||0)+1;
+  document.getElementById('auswahl').innerHTML=Object.keys(D.key).filter(n_=>(n_+' '+zeigName(n_)).toLowerCase().includes(s)).sort((a,b)=>(oft[b]||0)-(oft[a]||0)).slice(0,24)
+    .map(n_=>`<button draggable="true" data-neu="${esc(n_)}">${bild(D.key[n_])}</button>`).join('');
 }
+function nimm(n_){if(!D.key[n_])return;wahl[art].set(n_,Math.max(1,+document.getElementById('kanz').value||1));zeichne()}
+document.getElementById('suche').addEventListener('input',()=>{if(art==='bauen'||art==='finden')auswahl()});
+box.addEventListener('dragstart',e=>{const b=e.target.closest('[data-neu]');if(b)e.dataTransfer.setData('text/plain',b.dataset.neu)});
+box.addEventListener('dragover',e=>{if(e.target.closest('#ziel'))e.preventDefault()});
+box.addEventListener('drop',e=>{if(!e.target.closest('#ziel'))return;e.preventDefault();nimm(e.dataTransfer.getData('text/plain'))});
 box.addEventListener('click',e=>{const b=e.target.closest('button,[data-t]');if(!b)return;
-  if(b.id==='kplus')hinzu();
+  if(b.dataset.neu)nimm(b.dataset.neu);
   else if(b.dataset.weg){wahl[art].delete(b.dataset.weg);zeichne()}
   else if(b.dataset.kopie)navigator.clipboard.writeText(b.dataset.kopie).then(()=>b.textContent=t('Kopiert'));
   else if(b.dataset.t){const x=D.treffer[b.dataset.t];for(const f of['bilder','de','img'])Q[f]={...DATEN[x.q][f],...Q[f]};deck=null;dl=ev=null;zeig(x);document.getElementById('dlg').showModal()}});
-box.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.id==='kname')hinzu()});
+
 const davor=galerie;
 galerie=function(){
   davor(); const an=art==='bauen'||art==='finden';box.hidden=!an;
@@ -676,4 +682,56 @@ h1{background:none!important;animation:none!important;color:#fff!important;filte
 h1 b{color:var(--ak)!important}
 h1::after{background:linear-gradient(90deg,transparent,var(--ak),transparent)!important}
 #bg{background:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20width%3D%22260%22%20height%3D%22260%22%20fill%3D%22none%22%20stroke%3D%22white%22%20stroke-width%3D%221.5%22%3E%3Cg%20opacity%3D%22.09%22%3E%3Crect%20x%3D%2228%22%20y%3D%2230%22%20width%3D%2252%22%20height%3D%2273%22%20rx%3D%226%22%20transform%3D%22rotate%28-14%2054%2066%29%22/%3E%3Crect%20x%3D%22164%22%20y%3D%22150%22%20width%3D%2252%22%20height%3D%2273%22%20rx%3D%226%22%20transform%3D%22rotate%2816%20190%20186%29%22/%3E%3Ccircle%20cx%3D%22185%22%20cy%3D%2255%22%20r%3D%2217%22/%3E%3Ccircle%20cx%3D%22185%22%20cy%3D%2255%22%20r%3D%225%22/%3E%3Ccircle%20cx%3D%2262%22%20cy%3D%22192%22%20r%3D%2210%22/%3E%3Cpath%20d%3D%22M118%20108l18%2010v20l-18%2010-18-10v-20zM232%20108v14m-7-7h14M112%20225v14m-7-7h14M122%2022l4%2010%2010%204-10%204-4%2010-4-10-10-4%2010-4z%22/%3E%3C/g%3E%3C/svg%3E"),radial-gradient(60% 50% at 8% 30%,color-mix(in srgb,var(--ak) 30%,transparent),transparent 70%),radial-gradient(55% 55% at 95% 75%,#6b5cff40,transparent 70%),radial-gradient(90% 55% at 50% 0,color-mix(in srgb,var(--ak) 44%,transparent),transparent 70%),linear-gradient(165deg,color-mix(in srgb,var(--ak) 26%,#171236),#100d24 55%,color-mix(in srgb,var(--ak) 18%,#0c1b33))!important}
-</style></body></html>
+</style><style>
+.seite{top:72px!important}#sprache{z-index:8}
+#ziel{display:flex;flex-wrap:wrap;gap:8px;min-height:110px;align-items:center;justify-content:center;border:2px dashed var(--ak);border-radius:16px;padding:10px;margin:8px 0;color:var(--mu)}
+#ziel button,#auswahl button{background:none;border:0;padding:0;position:relative}#ziel button{width:80px}
+#auswahl{display:grid;grid-template-columns:repeat(auto-fill,minmax(82px,1fr));gap:8px;max-height:310px;overflow:auto}#auswahl button{cursor:grab}#auswahl .bild,#ziel .bild{font-size:11px}
+th[data-sort]{cursor:pointer}th[data-sort]::after{content:" ↕";opacity:.5}th[data-sort="ab"]::after{content:" ▼"}th[data-sort="auf"]::after{content:" ▲"}
+</style>
+<script>
+// Passender Suchtext je Reiter
+{const feld=document.getElementById('suche');
+const vor=galerie;galerie=function(){vor();
+  const x={decks:['Deck suchen','Search deck'],turniere:['Turnier suchen','Search event'],trends:null,tools:null}[art];
+  feld.style.display=x===null?'none':'';
+  feld.placeholder=x?L(...x):L('Karte suchen','Search card');
+};}
+// Tabellen sortieren: absteigend, aufsteigend, zurücksetzen
+function sortierbar(wurzel){
+  wurzel.querySelectorAll('tr:first-child th').forEach(th=>{if(!th.hasAttribute('data-sort'))th.setAttribute('data-sort','')});
+}
+for(const id of['detail','tools','trend','bau']){const w=document.getElementById(id);new MutationObserver(()=>sortierbar(w)).observe(w,{childList:true,subtree:true})}
+document.addEventListener('click',e=>{const th=e.target.closest('th[data-sort]');if(!th)return;
+  const tr=th.parentNode, koerper=tr.parentNode, i=th.cellIndex, neu={'':'ab',ab:'auf',auf:''}[th.dataset.sort];
+  const zeilen=[...koerper.rows].filter(z=>z!==tr);zeilen.forEach((z,n_)=>z.dataset.pos??=n_);
+  [...tr.cells].forEach(c=>c.dataset.sort='');th.dataset.sort=neu;
+  const wert=z=>{const x=z.cells[i].textContent.trim(),m=x.match(/^[▲▼]?\s*[+-]?\d+([.,]\d+)?/);return /^\d{4}-/.test(x)?Date.parse(x):m?parseFloat(x.replace('▼','-').replace(/[▲+\s]/g,'')):x==='–'?null:x};
+  zeilen.sort((a,b)=>{if(!neu)return a.dataset.pos-b.dataset.pos;const x=wert(a),y=wert(b);if(x===null)return 1;if(y===null)return -1;
+    const d=typeof x==='number'&&typeof y==='number'?x-y:String(x).localeCompare(String(y));return neu==='ab'?-d:d}).forEach(z=>koerper.append(z));
+});
+// Karte + Deck: Listen mit diesem Tech ansehen und vergleichen
+{const detailEl=document.getElementById('detail'), vorher=detail;let treffer=[];
+function techListen(k,d){
+  const alle=alleListen().filter(x=>(gruppe[x.p[3]]||x.p[3])===d), hat=x=>x.p[4].some(c=>roh(c[1])===roh(k)), A=alle.filter(hat), B=alle.filter(x=>!hat(x));
+  const schnitt=l=>{const m={};for(const x of l)for(const[c,n_]of x.p[4])m[roh(n_)]=(m[roh(n_)]||0)+c/l.length;return m}, a=schnitt(A), b=schnitt(B);
+  treffer=A.sort((x,y)=>x.p[0]-y.p[0]||y.e[1].localeCompare(x.e[1])).slice(0,40);
+  const diff=A.length&&B.length?Object.keys({...a,...b}).map(n_=>[n_,a[n_]||0,b[n_]||0]).filter(x=>Math.abs(x[1]-x[2])>=.5).sort((x,y)=>Math.abs(y[1]-y[2])-Math.abs(x[1]-x[2])).slice(0,12):[];
+  detailEl.innerHTML=`<h2>${esc(dn(d))} ${L('mit','with')} ${esc(nm(k))}</h2>`
+   +(diff.length?tab([L('Karte','Card'),L('Ø mit','Avg with'),L('Ø ohne','Avg without')],diff.map(([n_,x,y])=>`<tr><td>${esc(n_)}</td><td>${x.toFixed(1)}</td><td>${y.toFixed(1)}</td></tr>`)):'')
+   +(treffer.length?tab([L('Platz','Place'),L('Spieler','Player'),L('Turnier','Event'),L('Datum','Date')],treffer.map((x,i)=>`<tr data-tl="${i}" style="cursor:pointer"><td>${x.p[0]}</td><td><a>${esc(x.p[1])}</a></td><td>${esc(x.e[0])}</td><td>${x.e[1]}</td></tr>`)):`<p>${L('Keine erfasste Top-Liste.','No recorded top list.')}</p>`);
+}
+detail=function(){
+  vorher();
+  if(deck||dl||!karte||!Q.karten[karte])return;
+  // Decknamen im Kartenfenster anklickbar machen
+  const namen_={};for(const d in Q.karten[karte])namen_[dn(d)]=d;
+  detailEl.querySelectorAll('table:first-of-type td:first-child').forEach(td=>{const d=namen_[td.textContent];if(d&&!td.closest('table').dataset.m){td.innerHTML=`<a data-td="${esc(d)}">${td.innerHTML} ›</a>`}});
+};
+detailEl.addEventListener('click',e=>{
+  const a=e.target.closest('[data-td]'), z=e.target.closest('[data-tl]');
+  if(a)techListen(karte,a.dataset.td);
+  if(z){const x=treffer[z.dataset.tl];for(const f of['bilder','de','img'])Q[f]={...DATEN[x.q][f],...Q[f]};zeig(x);document.getElementById('dlg').scrollTop=0}
+});}
+galerie();
+</script></body></html>
