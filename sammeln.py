@@ -23,6 +23,14 @@ def get(pfad, cache=True):
             time.sleep(30 * (versuch + 1))
     raise RuntimeError("Rate-Limit: später erneut starten")
 
+def merken(name, neu):
+    """Dauerhafte Liste aller je erfassten Turniere (id -> Angaben)."""
+    datei = CACHE / f"liste_{name}.json"
+    alle = json.loads(datei.read_text("utf-8")) if datei.exists() else {}
+    alle.update(neu)
+    datei.write_text(json.dumps(alle), "utf-8")
+    return alle
+
 def add(ziel, key, i):
     ziel.setdefault(key, [0, 0, 0])[i] += 1
 
@@ -84,6 +92,7 @@ anzahl = int(sys.argv[1]) if len(sys.argv) > 1 else 40
 minimum = int(sys.argv[2]) if len(sys.argv) > 2 else 50
 quellen, seite = {}, 1
 genutzt = 0
+fertig = {}
 while genutzt < anzahl and seite <= 20:
     liste = get(f"/tournaments?game=PTCG&format=STANDARD&limit=100&page={seite}", cache=False)
     if not liste: break
@@ -102,7 +111,19 @@ while genutzt < anzahl and seite <= 20:
         q["turniere"].append([t["name"], t["date"][:10], t["players"]])
         verarbeite(q, standings, pairings)
         genutzt += 1
+        fertig[t["id"]] = t
         print(f"{genutzt}/{anzahl} {t['name']}")
+
+for tid, t in merken("online", fertig).items():  # ältere Turniere aus dem Archiv
+    if tid in fertig: continue
+    try:
+        info = get(f"/tournaments/{tid}/details")
+        standings, pairings = get(f"/tournaments/{tid}/standings"), get(f"/tournaments/{tid}/pairings")
+        q = quellen.setdefault("Online" if info.get("isOnline") else "Vor Ort", {"turniere": [], "decks": {}, "karten": {}})
+        q["turniere"].append([t["name"], t["date"][:10], t["players"]])
+        verarbeite(q, standings, pairings)
+    except Exception as e:
+        print("Archiv übersprungen:", tid, e)
 
 # City Leagues (Japan): öffentliche Seiten von limitlesstcg.com, bewusst langsam abgerufen
 CITY_TAGE, CITY_PLAETZE = 61, 8
@@ -152,7 +173,8 @@ def city_leagues():
                 aktuell.append(tid[1])
         if not aktuell: break
         ids += [i for i in aktuell if i not in ids]
-    print("City Leagues im Zeitraum:", len(ids))
+    ids = sorted(merken("city", {i: 1 for i in ids}), key=int, reverse=True)
+    print("City Leagues gesamt:", len(ids))
     for tid in ids:
       try:
         text = seite_laden(f"{basis}/tournaments/jp/{tid}")
@@ -179,6 +201,11 @@ def city_leagues():
         # Variante nur mit Sets, die schon in den Online-Listen (internationale Karten) vorkommen
         bekannt = {b[1] for b in quellen.get("Online", {}).get("bilder", {}).values()}
         hier = [x for x in standings if all(k["set"] in bekannt for l in x["decklist"].values() for k in l)]
+        neu = [x for x in standings if x not in hier] if bekannt else []
+        q3 = quellen.setdefault("City League JP", {"turniere": [], "decks": {}, "karten": {}})
+        if neu:
+            q3["turniere"].append([q["turniere"][-1][0], tag, len(neu)])
+            verarbeite(q3, neu, [])
         if hier:
             q2 = quellen.setdefault("City League DE", {"turniere": [], "decks": {}, "karten": {}})
             q2["turniere"].append([q["turniere"][-1][0], tag, len(hier)])
@@ -290,7 +317,9 @@ def offizielle_turniere():
                 name = re.search(r"/tournaments/\d+[^>]*>(.*?)</a>", zeile, re.S)
                 gefunden.append((tid[1], tag, html.unescape(re.sub("<.*?>", "", name[1])).strip() if name else tid[1]))
         if not neu: break
-    print("Offizielle Turniere im Zeitraum:", len(gefunden))
+    alle = merken("offiziell", {t[0]: t for t in gefunden})
+    gefunden = sorted(alle.values(), key=lambda t: t[1], reverse=True)
+    print("Offizielle Turniere gesamt:", len(gefunden))
     for tid, tag, name in gefunden:
         try:
             standings = []
@@ -375,6 +404,9 @@ def legale_karten():
                     codes[satz] = (dex("/en/sets/" + satz).get("abbreviation") or {}).get("official") or satz
                 pool.append((art, k, codes[satz], de.get(k["id"])))
     print("Legale Karten:", len(pool))
+    basics = sorted({k["name"] for m in ("H", "I", "J") for k in dex(f"/en/cards?category=Pokemon&stage=eq:Basic&regulationMark=eq:{m}")})
+    for q in quellen.values():
+        q["basics"] = basics
     for q in quellen.values():
         bilder = q.setdefault("bilder", {})
         vorhanden = {(b[1], str(b[2]).lstrip("0")) for b in bilder.values() if b[0] == "pokemon"}

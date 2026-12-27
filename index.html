@@ -155,8 +155,8 @@ function start(){
   const da=k=>DATEN[k]?.turniere.length||Object.keys(DATEN[k]?.decks||{}).length;
   $('quellen').innerHTML=`<legend>${t('Datenquellen')}</legend>`+QUELLEN.map(k=>`<label><input type="checkbox" value="${k}" ${gewaehlt.has(k)&&da(k)?'checked':''} ${da(k)?'':'disabled'}> ${t(k)}${da(k)?'':' ('+t('keine Daten')+')'}</label>`).join('');
   $('meta').hidden=!(gewaehlt.has('City League')&&da('City League')&&DATEN['City League DE']);
-  $('meta').textContent=nurDE?'🇩🇪 '+t('Bei uns schon spielbar'):'🇯🇵 '+t('Japan: alle Listen');
-  const keys=QUELLEN.filter(k=>gewaehlt.has(k)&&da(k)).map(k=>k==='City League'&&nurDE&&DATEN['City League DE']?'City League DE':k);
+  $('meta').innerHTML=`<i class="flagge ${nurDE?'de':'jp'}"></i> `+(nurDE?t('Bei uns schon spielbar'):(sp==='de'?'Japan: mit neuen Karten':'Japan: with new cards'));
+  const keys=QUELLEN.filter(k=>gewaehlt.has(k)&&da(k)).map(k=>k!=='City League'?k:nurDE?(DATEN['City League DE']?'City League DE':k):(DATEN['City League JP']?'City League JP':k));
   Q=zwischen[keys]??=zusammen(keys);faecher();$('info').textContent=`${Q.turniere.length} ${t('Turniere')} · ${listen()} ${t('Decklisten')}${$('quelle').value==='Offiziell'?' · Top 16':''}${$('quelle').value==='City League'?' · Japan, Top 8 · '+t('keine Matchdaten, daher keine Winrates'):''}`;galerie()}
 function deckGesamt(d){return Object.entries(Q.decks[d].gegen).filter(([g])=>g!==d).map(x=>x[1]).reduce(plus,[0,0,0])}
 function top4(d){
@@ -169,7 +169,7 @@ function zusammen(namenListe){
   const um=(o,f)=>{const z={};for(const [d,v] of Object.entries(o)){const x=norm(d);z[x]=z[x]?f(z[x],v):v}return z};
   const gg=o=>um(o,plus), dazu=(a,b)=>({listen:a.listen+b.listen,kopien:(a.kopien||0)+(b.kopien||0),...(a.basis?{basis:(()=>{const z={...a.basis};for(const [g,r] of Object.entries(b.basis||{}))z[g]=z[g]?plus(z[g],r):r;return z})()}:{}),gegen:(()=>{const z={...a.gegen};for(const [g,r] of Object.entries(b.gegen))z[g]=z[g]?plus(z[g],r):r;return z})()});
   const merge=(ziel,o)=>{for(const [d,v] of Object.entries(o)){const x=norm(d),w={...v,gegen:gg(v.gegen),...('listen' in v&&!('kopien' in v)?{basis:gg(v.basis||v.gegen)}:{})};ziel[x]=ziel[x]?dazu(ziel[x],w):w}};
-  for(const name of namenListe||Object.keys(DATEN).filter(k=>k!=='City League DE'&&k!=='Alle Quellen')){
+  for(const name of namenListe||Object.keys(DATEN).filter(k=>!k.startsWith('City League ')&&k!=='Alle Quellen')){
     const D=DATEN[name];
     merge(A.decks,D.decks);
     for(const [k,v] of Object.entries(D.karten)) merge(A.karten[k]??={},v);
@@ -323,7 +323,7 @@ function detail(){
 if(typeof DATEN==='undefined'||!Object.keys(DATEN).length) window.DATEN={Online:{turniere:[],decks:{},karten:{},bilder:{}}};
 {
   DATEN['Alle Quellen']=zusammen();
-  $('quelle').innerHTML=['Alle Quellen',...Object.keys(DATEN).filter(k=>k!=='City League DE'&&k!=='Alle Quellen')].map(k=>`<option value="${k}">${k}</option>`).join('');
+  $('quelle').innerHTML=['Alle Quellen',...Object.keys(DATEN).filter(k=>!k.startsWith('City League ')&&k!=='Alle Quellen')].map(k=>`<option value="${k}">${k}</option>`).join('');
   $('quelle').onchange=start; $('suche').oninput=galerie;
   document.querySelectorAll('[data-a]').forEach(b=>b.onclick=()=>{art=b.dataset.a;document.querySelectorAll('[data-a]').forEach(x=>x.classList.toggle('an',x===b));galerie()});
   $('galerie').onclick=$('faecher').onclick=e=>{const b=e.target.closest('[data-k],[data-d],[data-e]');if(b){karte=b.dataset.k;deck=b.dataset.d||null;ev=b.dataset.e??null;dl=null;filter='';detail();$('dlg').showModal()}};
@@ -349,7 +349,7 @@ document.addEventListener('click',e=>{const b=e.target.closest('#menu [data-w]')
   document.querySelectorAll('[data-a]').forEach(x=>x.classList.toggle('an',x===knopf));galerie()})}
 window.addEventListener('error',e=>{document.getElementById('info').textContent='Fehler: '+e.message});
 </script><style>
-@media(min-width:1500px){body{padding:0 280px}.seite{display:block!important}}
+
 .seite{display:none;position:fixed;top:20px;bottom:20px;width:250px;overflow:auto;background:var(--fl);border-radius:18px;padding:14px;border-top:4px solid var(--ak);animation:auf .6s both}
 #links{left:16px}#rechts{right:16px}.seite button{display:block;width:100%;text-align:left;border-radius:10px;margin:5px 0;font-size:13px;background:linear-gradient(90deg,color-mix(in srgb,var(--ak) 28%,transparent) var(--p,0%),transparent 0)}
 @keyframes auf{from{opacity:0;translate:0 14px}}.deck,.zeile,#trend,#tools{animation:auf .45s both}.deck:nth-child(even){animation-delay:.08s}
@@ -357,7 +357,7 @@ h1 b{animation:glanz 5s ease-in-out infinite}@keyframes glanz{50%{filter:drop-sh
 .art{display:flex!important;justify-content:center;gap:6px;padding-top:10px}.art img{position:static!important;width:34%!important;align-self:start;border-radius:6px;transition:.25s}.deck:hover .art img{translate:0 -5px}
 .namen{display:flex;gap:8px;flex-wrap:wrap}.namen .bild{width:110px}
 </style>
-<aside class="seite" id="links"></aside><aside class="seite" id="rechts"></aside>
+
 <script>
 const roh=k=>k.replace(/ \([^()]*\)$/,''), worte=d=>d.toLowerCase().split(/\s+/).filter(w=>w!=='ex'&&w!=='mega');
 let gruppe={};
@@ -404,10 +404,10 @@ function deckSeite(){
     v=(A.length&&B.length?tab([L('Karte','Card'),L('Mit Variante','With variant'),L('Ohne','Without')],diff.map(([k,x,y])=>`<tr><td>${esc(nm(k))}</td><td>${x.toFixed(1)}</td><td>${y.toFixed(1)}</td></tr>`)):'')
      +tab([L('Gegner','Opponent'),L('Mit Variante','With variant'),L('Ohne','Without')],Object.entries(m).filter(([g])=>g!==d&&all[g]).sort((x,y)=>n(y[1])-n(x[1])).slice(0,15).map(([g,r])=>{const o=all[g].map((z,i)=>z-r[i]);return `<tr><td>${esc(dn(g))}</td><td>${wr(r)} (${Math.round(n(r))})</td><td>${wr(o)} (${Math.round(n(o))})</td></tr>`}));
   }
-  gezeigt=listen_.filter(x=>von.has(x.q)).sort((a,b)=>sortiert==='datum'?b.e[1].localeCompare(a.e[1])||a.p[0]-b.p[0]:a.p[0]-b.p[0]||b.e[1].localeCompare(a.e[1])).slice(0,40);
+  gezeigt=listen_.filter(x=>von.has(x.q)&&(!variante||x.p[4].some(c=>c[1]===variante))).sort((a,b)=>sortiert==='datum'?b.e[1].localeCompare(a.e[1])||a.p[0]-b.p[0]:a.p[0]-b.p[0]||b.e[1].localeCompare(a.e[1])).slice(0,40);
   $('detail').innerHTML=`<h2>${esc(dn(d))}</h2><div class="namen">${namenskarten(d).map(bild).join('')}</div><p>Winrate: <b>${wr(deckGesamt(d))}</b></p>
   <h3>${L('Varianten vergleichen','Compare variants')}</h3><select id="var"><option value="">${L('Variante wählen …','Choose variant …')}</option>${kand.map(k=>`<option value="${esc(k)}" ${k===variante?'selected':''}>${L('mit','with')} ${esc(nm(k))} (${(Q.karten[k][d].listen/ges*100).toFixed(0)} %)</option>`).join('')}</select>${v}
-  <h3>Decklists</h3><p>${['Online','City League','Offiziell'].map(q=>`<label><input type="checkbox" data-von="${q}" ${von.has(q)?'checked':''}> ${t(q)}</label> `).join('')}<select id="sort"><option value="datum">${L('Nach Datum','By date')}</option><option value="platz" ${sortiert==='platz'?'selected':''}>${L('Nach Platzierung','By placing')}</option></select></p>`
+  <h3>Decklists${variante?' '+L('mit','with')+' '+esc(nm(variante)):''}</h3><p>${['Online','City League','Offiziell'].map(q=>`<label><input type="checkbox" data-von="${q}" ${von.has(q)?'checked':''}> ${t(q)}</label> `).join('')}<select id="sort"><option value="datum">${L('Nach Datum','By date')}</option><option value="platz" ${sortiert==='platz'?'selected':''}>${L('Nach Platzierung','By placing')}</option></select></p>`
   +tab([L('Platz','Place'),L('Spieler','Player'),L('Turnier','Event'),L('Datum','Date')],gezeigt.map((x,i)=>`<tr data-s="${i}" style="cursor:pointer"><td>${x.p[0]}</td><td><a>${esc(x.p[1])}</a></td><td>${esc(x.e[0])}</td><td>${x.e[1]}</td></tr>`))
   +`<h3>Matchups</h3>`+tab([L('Gegner','Opponent'),'Winrate'],Object.entries(Q.decks[d].gegen).filter(([g])=>g!==d).sort((a,b)=>n(b[1])-n(a[1])).map(([g,r])=>`<tr><td>${esc(dn(g))}</td><td>${wr(r)} (${Math.round(n(r))})</td></tr>`));
 }
@@ -440,9 +440,6 @@ const altGalerie=galerie;
 galerie=function(){
   altGalerie();
   if(art==='decks')document.querySelectorAll('.deck').forEach(b=>b.querySelector('.art').innerHTML=namenskarten(b.dataset.d).map(k=>`<img loading="lazy" alt="" src="${src(k)}" onerror="this.remove()">`).join(''));
-  const alle=listen()||1, top=Object.keys(Q.decks).sort((a,b)=>Q.decks[b].listen-Q.decks[a].listen).slice(0,12);
-  $('links').innerHTML=`<h3>Top-Meta</h3>`+top.map(d=>`<button data-d="${esc(d)}" style="--p:${Q.decks[d].listen/alle*100}%">${esc(dn(d))} · ${(Q.decks[d].listen/alle*100).toFixed(1)} %</button>`).join('');
-  $('rechts').innerHTML=`<h3>${L('Neueste Sieger','Latest winners')}</h3>`+Q.turniere.flatMap(e=>(e[3]||[]).filter(p=>p[0]===1).map(p=>[e,p])).sort((a,b)=>b[0][1].localeCompare(a[0][1])).slice(0,12).map(([e,p])=>`<button data-d="${esc(p[3])}"><b>${esc(dn(p[3]))}</b><br>${esc(p[1])} · ${e[1]}</button>`).join('');
 };
 document.addEventListener('click',e=>{const b=e.target.closest('.seite [data-d]');if(b){deck=b.dataset.d;karte=undefined;dl=ev=null;detail();$('dlg').showModal()}});
 const altZusammen=zusammen;
@@ -466,7 +463,7 @@ const setzen=()=>{const b=nav.querySelector('button.an');if(!b)return;
   const i=knoepfe.indexOf(b);if(i===vorher)return;
   // Inhalt schwenkt aus der passenden Richtung herein
   if(!matchMedia('(prefers-reduced-motion:reduce)').matches)for(const id of ['galerie','trend','tools'])
-    document.getElementById(id).animate?.([{opacity:0,transform:`translateX(${i>vorher?60:-60}px)`},{opacity:1,transform:'none'}],{duration:400,easing:'ease-out'});
+    document.getElementById(id).animate?.([{opacity:0,transform:`translateX(${i>vorher?60:-60}px)`},{opacity:1,transform:'none'}],{duration:160,easing:'ease-out'});
   vorher=i};
 new MutationObserver(setzen).observe(nav,{subtree:true,attributes:true,childList:true,characterData:true,attributeFilter:['class']});
 addEventListener('resize',setzen);document.fonts?.ready.then(setzen);setzen()}
@@ -485,4 +482,76 @@ const aussen=e=>{const r=f.getBoundingClientRect();return e.target===f&&(e.clien
 f.addEventListener('pointerdown',e=>start=aussen(e));
 f.addEventListener('click',e=>{if(start&&aussen(e))f.close();start=false})}
 </script>
-<style>@media(max-width:640px){dialog{width:100vw;height:auto;max-height:90dvh;margin:auto 0 0;border-radius:18px 18px 0 0}}</style></body></html>
+<style>@media(max-width:640px){dialog{width:100vw;height:auto;max-height:90dvh;margin:auto 0 0;border-radius:18px 18px 0 0}}</style><style>
+.flagge{display:inline-block;width:24px;height:16px;vertical-align:-2px;border-radius:2px}.flagge.jp{background:radial-gradient(circle,#d30032 5px,#fff 5.5px)}.flagge.de{background:linear-gradient(#000 33%,#d00 0 66%,#ffce00 0)}
+/* Titel */
+h1{text-align:center!important;font-size:clamp(52px,11vw,104px)!important;text-shadow:0 0 34px color-mix(in srgb,var(--ak) 75%,transparent),0 5px 0 #0008}
+h1::after{content:"";display:block;width:min(340px,60%);height:6px;margin:12px auto 0;border-radius:9px;background:linear-gradient(90deg,transparent,var(--ak),transparent)}
+h1+div,#info{text-align:center!important}
+/* Reiter als eine zusammenhängende Kapsel statt Balken */
+nav{width:fit-content;max-width:100%;margin:20px auto;justify-content:center;padding:6px!important;background:color-mix(in srgb,var(--ak) 16%,#17133a)!important;border:1px solid color-mix(in srgb,var(--ak) 55%,transparent)!important;border-radius:99px!important;box-shadow:0 8px 26px #0006;backdrop-filter:none;top:8px}
+nav button,#pille{border-radius:99px!important}#pille{transition-duration:.2s!important}
+@media(max-width:640px){nav{left:8px;right:8px;bottom:8px;top:auto;margin:0;width:auto}}
+/* Menü springt aus dem Tools-Reiter */
+#menu{border:2px solid var(--ak);animation:plopp .16s ease-out;transform-origin:var(--x) var(--y);right:auto}@keyframes plopp{from{scale:.3;opacity:0}}
+#menu::after{content:"";position:absolute;left:calc(var(--x) - 9px);width:14px;height:14px;background:var(--fl);rotate:45deg;top:var(--pfeil);border:solid var(--ak);border-width:var(--rand)}
+/* Hintergrund in Reiterfarbe, ohne dauerndes Neuzeichnen */
+body{transition:--ak .2s!important}
+#bg{animation:none!important;background:radial-gradient(90% 60% at 50% 0,color-mix(in srgb,var(--ak) 48%,transparent),transparent 70%),linear-gradient(165deg,color-mix(in srgb,var(--ak) 26%,#171236),#100d24 55%,color-mix(in srgb,var(--ak) 18%,#0c1b33))!important}
+.karte,.deck,.zeile,#trend,#tools{animation:none!important}.deck,.zeile,.roll,#quellen{backdrop-filter:none}
+.mini{display:inline-block;width:42px;height:32px;overflow:hidden;position:relative;border-radius:6px;vertical-align:middle;margin-right:4px}.mini img{position:absolute;width:130%;left:-15%;top:-30%}
+#unter{display:flex;justify-content:center;gap:8px;flex-wrap:wrap;margin:0 0 14px}#unter button.an{background:var(--ak);color:#111}
+</style>
+<div id="ende"></div>
+<script>
+// Namensgebende Pokémon, sonst die zwei meistgespielten Entwicklungen
+const merk=new WeakMap(), basics=()=>new Set(Object.values(DATEN).flatMap(x=>x.basics||[]));
+let basisSet=null;
+function waehle(d,karten,anzahl){ // karten: [Schlüssel, Kopien]
+  basisSet??=basics();
+  const nach=karten.sort((a,b)=>b[1]-a[1]);
+  let t_=worte(d).map(w=>nach.find(([k])=>roh(k).toLowerCase().includes(w))?.[0]).filter(Boolean);
+  if(!t_.length){const evo=nach.filter(([k])=>!basisSet.has(roh(k)));t_=(evo.length?evo:nach).map(x=>x[0])}
+  const namen=new Set();return t_.filter(k=>!namen.has(roh(k))&&namen.add(roh(k))).slice(0,anzahl);
+}
+namenskarten=function(d){
+  let m=merk.get(Q);
+  if(!m){m={};for(const[k,v]of Object.entries(Q.karten)){if(Q.bilder[k]?.[0]!=='pokemon')continue;for(const x in v)if(v[x].kopien)(m[x]??=[]).push([k,v[x].kopien])}merk.set(Q,m)}
+  return waehle(d,[...(m[d]||[])],2);
+};
+const mini=(q,p)=>{const B=DATEN[q].bilder;return waehle(p[3],p[4].filter(([,k])=>B[k]?.[0]==='pokemon').map(([c,k])=>[k,c]),2).map(k=>{const[,set,nr]=B[k],u=DATEN[q].img?.[k]||`https://limitlesstcg.nyc3.cdn.digitaloceanspaces.com/tpci/${set}/${set}_${String(nr).padStart(3,'0')}_R_EN_SM.png`;return `<span class="mini"><img loading="lazy" alt="${esc(roh(k))}" src="${u}" onerror="this.remove()"></span>`}).join('')};
+let tArt='Offiziell', tNr=0, ordnung='playrate';
+const unter=document.createElement('div');unter.id='unter';document.getElementById('galerie').before(unter);
+const vorGalerie=galerie;
+galerie=function(){
+  vorGalerie(); unter.innerHTML='';
+  if(art==='turniere'){
+    unter.innerHTML=[['Offiziell','Regionals'],['City League','City Leagues'],['Online',L('Online Turniere','Online events')]].map(([k,v])=>`<button data-ta="${k}" class="${tArt===k?'an':''}">${v}</button>`).join('');
+    const s=$('suche').value.toLowerCase();
+    $('galerie').innerHTML=(DATEN[tArt]?.turniere||[]).map((e,i)=>[e,i]).filter(([e])=>e[0].toLowerCase().includes(s)).sort((a,b)=>b[0][1].localeCompare(a[0][1]))
+      .map(([e,i])=>`<button class="zeile" data-tn="${i}">${e[1]} · <b>${esc(e[0])}</b>${tArt!=='City League'&&(tArt==='Online'||e[2]>16)?' · '+e[2]+' '+t('Spieler'):''}</button>`).join('')||`<p>${t('Keine Daten vorhanden.')}</p>`;
+  }
+  if(art==='decks'){
+    unter.innerHTML=`<label>${L('Sortieren nach','Sort by')} <select id="ordnung">${[['playrate','Playrate'],['winrate','Winrate'],['spiele',L('Spielanzahl','Matches')],['name','Name']].map(([k,v])=>`<option value="${k}" ${ordnung===k?'selected':''}>${v}</option>`).join('')}</select></label>`;
+    const wert=d=>{const g=deckGesamt(d);return ordnung==='playrate'?Q.decks[d].listen:ordnung==='spiele'?n(g):n(g)>=20?rate(g):-1};
+    [...$('galerie').children].sort((a,b)=>ordnung==='name'?dn(a.dataset.d).localeCompare(dn(b.dataset.d)):wert(b.dataset.d)-wert(a.dataset.d)).forEach(x=>$('galerie').append(x));
+  }
+};
+unter.onclick=e=>{const b=e.target.closest('[data-ta]');if(b){tArt=b.dataset.ta;galerie()}};
+unter.onchange=e=>{if(e.target.id==='ordnung'){ordnung=e.target.value;galerie()}};
+function standings(){
+  const e=DATEN[tArt].turniere[tNr];
+  $('detail').innerHTML=`<h2>${esc(e[0])}</h2>`+tab([L('Platz','Place'),L('Spieler','Player'),'Deck'],(e[3]||[]).map((p,i)=>`<tr data-p="${i}" style="cursor:pointer"><td>${p[0]??'–'}</td><td><a>${esc(p[1])}</a></td><td>${mini(tArt,p)} ${esc(dn(p[3]))}</td></tr>`));
+}
+$('galerie').addEventListener('click',e=>{const b=e.target.closest('[data-tn]');if(!b)return;tNr=+b.dataset.tn;deck=null;dl=ev=null;standings();$('dlg').showModal()});
+$('detail').addEventListener('click',e=>{const z=e.target.closest('[data-p]');if(!z)return;const D=DATEN[tArt];for(const f of ['bilder','de','img'])Q[f]={...D[f],...Q[f]};zeig({q:tArt,e:D.turniere[tNr],p:D.turniere[tNr][3][z.dataset.p]});$('dlg').scrollTop=0});
+// Menü direkt am Tools-Reiter
+{const k=document.querySelector('[data-a="tools"]'),m=document.getElementById('menu');
+k.onclick=e=>{e.stopPropagation();m.hidden=!m.hidden;if(m.hidden)return;
+  m.innerHTML=namen().map(([a,b])=>`<button data-w="${a}">${b}</button>`).join('');
+  const p=k.getBoundingClientRect(),oben=p.top>innerHeight/2,w=m.offsetWidth,links=Math.max(8,Math.min(p.left+p.width/2-w/2,innerWidth-w-8));
+  m.style.left=links+'px';m.style.bottom=oben?innerHeight-p.top+12+'px':'auto';m.style.top=oben?'auto':p.bottom+12+'px';
+  for(const[a,b]of[['--x',p.left+p.width/2-links-2+'px'],['--y',oben?'100%':'0'],['--pfeil',oben?'calc(100% - 6px)':'-9px'],['--rand',oben?'0 2px 2px 0':'2px 0 0 2px']])m.style.setProperty(a,b)};
+addEventListener('scroll',()=>m.hidden=true,{passive:true})}
+galerie();
+</script></body></html>
