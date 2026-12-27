@@ -307,6 +307,7 @@ def labs_matchups(seite, q):
             anzahl += 1
     print("Labs", m[1], "Matchups:", anzahl)
 
+START, LABS_ZEIT = time.time(), 2 * 3600  # danach nur noch Gespeichertes; Rest beim nächsten Lauf
 LABS_SPIELER = 516  # beste Platzierungen pro Turnier
 
 def labs_spieler(seite):
@@ -318,6 +319,8 @@ def labs_spieler(seite):
     arten = {re.sub(r" \([^()]*\)$", "", k): b[0] for x in quellen.values() for k, b in x.get("bilder", {}).items()}
     spieler = []
     for rang, pid in enumerate(ids, 1):
+        gespeichert = (CACHE / ("html_" + re.sub(r"\W+", "_", f"{basis}/player/{pid}/decklist") + ".html")).exists()
+        if not gespeichert and time.time() - START > LABS_ZEIT: continue
         try:
             matches = seite_laden(f"{basis}/player/{pid}")
             liste = seite_laden(f"{basis}/player/{pid}/decklist")

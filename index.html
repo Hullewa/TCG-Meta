@@ -120,9 +120,13 @@ if(typeof DATEN!=='undefined')for(const[q,D]of Object.entries(DATEN)){
 if(typeof DATEN!=='undefined'){
   const rn=k=>k.replace(/ \([^()]*\)$/,''), jp=(D,k)=>(D.img?.[k]||'').includes('/tpc/');
   const jpSets=new Set(Object.values(window.JPKARTEN?.bilder||{}).map(b=>b[1])), alle=Object.values(DATEN);
-  const da=new Set();for(const D of alle)for(const[k,b]of Object.entries(D.bilder||{}))if(!jpSets.has(b[1])&&!jp(D,k))da.add(rn(k));
+  const da=new Set(), intern=Object.keys(DATEN.Online?.bilder||{}).length?[DATEN.Online]:alle;for(const D of intern)for(const[k,b]of Object.entries(D.bilder||{}))if(!jpSets.has(b[1])&&!jp(D,k))da.add(rn(k));
   const art_={};for(const D of alle)for(const[k,b]of Object.entries(D.bilder||{}))art_[k]=b[0];
-  const K=k=>art_[k]==='pokemon'&&!/ ex$/i.test(rn(k))?k:rn(k);
+  const glatt_=x=>x.toLowerCase().replace(/[^a-z0-9]/g,''), jpNr={}, jpName={};
+  for(const[k,b]of Object.entries(window.JPKARTEN?.bilder||{})){const e={n:rn(k),b,img:JPKARTEN.img[k]};jpNr[(b[1]+' '+(+b[2])).toLowerCase()]=e;jpName[glatt_(e.n)]??=e}
+  const info={};
+  for(const D of alle)for(const[k,b]of Object.entries(D.bilder||{})){const e=jpNr[(b[1]+' '+(+b[2])).toLowerCase()]||(da.has(rn(k))?null:jpName[glatt_(rn(k))]);if(e){info[k]=e;art_[k]??=b[0]}}
+  const K=k=>info[k]&&!da.has(info[k].n)?info[k].n:art_[k]==='pokemon'&&!/ ex$/i.test(rn(k))?k:rn(k);
   const plus_=(a,b)=>a?a.map((x,i)=>x+b[i]):[...b];
   const gg=(z={},o={})=>{for(const[g,r]of Object.entries(o))z[g]=plus_(z[g],r);return z};
   for(const D of alle){
@@ -133,6 +137,7 @@ if(typeof DATEN!=='undefined'){
     for(const[k,b]of Object.entries(D.bilder||{})){const n_=K(k),w=Object.values(D.karten?.[k]||{}).reduce((a,x)=>a+x.listen,0)+(jpSets.has(b[1])||jp(D,k)?-1e9:0);
       if(!(n_ in rang)||w>rang[n_]){rang[n_]=w;bilder[n_]=b;delete img[n_];if(D.img?.[k]&&!(da.has(n_)&&jp(D,k)))img[n_]=D.img[k]}
       if(D.de?.[k])de[n_]=n_===k?D.de[k]:rn(D.de[k])}
+    for(const[k,e]of Object.entries(info)){const n_=K(k);if(bilder[n_]&&(!da.has(e.n)||n_===k)){img[n_]=e.img;bilder[n_]=[art_[k]||bilder[n_][0],e.b[1],e.b[2]]}}
     D.karten=karten;D.bilder=bilder;D.de=de;D.img=img;
     for(const e of D.turniere||[]){
       for(const p of e[3]||[]){const m=new Map();for(const[c,k]of p[4])m.set(K(k),(m.get(K(k))||0)+c);p[4]=[...m].map(([k,c])=>[c,k])}
@@ -561,16 +566,23 @@ namenskarten=function(d){
   if(!m){m={};for(const[k,v]of Object.entries(Q.karten)){if(Q.bilder[k]?.[0]!=='pokemon')continue;for(const x in v)if(v[x].kopien)(m[x]??=[]).push([k,v[x].kopien])}merk.set(Q,m)}
   return waehle(d,[...(m[d]||[])],2);
 };
-const mini=(q,p)=>{const B=DATEN[q].bilder;return waehle(p[3],p[4].filter(([,k])=>B[k]?.[0]==='pokemon').map(([c,k])=>[k,c]),2).map(k=>{const[,set,nr]=B[k],u=DATEN[q].img?.[k]||`https://limitlesstcg.nyc3.cdn.digitaloceanspaces.com/tpci/${set}/${set}_${String(nr).padStart(3,'0')}_R_EN_SM.png`;return `<span class="mini"><img loading="lazy" alt="${esc(roh(k))}" src="${u}" onerror="this.remove()"></span>`}).join('')};
-let tArt='Offiziell', tNr=0, ordnung='playrate';
+let bildNamen=null;
+const bildAdresse=(D,k)=>{const b=D.bilder?.[k];return D.img?.[k]||(b?`https://limitlesstcg.nyc3.cdn.digitaloceanspaces.com/tpci/${b[1]}/${b[1]}_${String(b[2]).padStart(3,'0')}_R_EN_SM.png`:'')};
+const mini=(q,p)=>{
+  if(!bildNamen){bildNamen={};for(const D of Object.values(DATEN))for(const[k,b]of Object.entries(D.bilder||{}))if(b[0]==='pokemon'){const n_=roh(k);if(!bildNamen[n_]||D.img?.[k])bildNamen[n_]=bildAdresse(D,k)}}
+  let c=(p[4]||[]).map(([z,k])=>[k,z]).filter(([k])=>roh(k) in bildNamen);
+  if(!c.length)c=Object.keys(bildNamen).filter(n_=>worte(p[3]).some(w=>n_.toLowerCase().includes(w.replace('-z',' z')))).map(n_=>[n_,/ ex$/i.test(n_)?2:1]);
+  return waehle(p[3],c,2).map(k=>`<span class="mini"><img loading="lazy" alt="${esc(roh(k))}" src="${bildNamen[roh(k)]||''}" onerror="this.remove()"></span>`).join('')};
+let tArt='Offiziell', tNr=0, ordnung='playrate', tSort='datum';
 const unter=document.createElement('div');unter.id='unter';document.getElementById('galerie').before(unter);
 const vorGalerie=galerie;
 galerie=function(){
   vorGalerie(); unter.innerHTML='';
   if(art==='turniere'){
     unter.innerHTML=[['Offiziell','Regionals'],['City League','City Leagues'],['Online',L('Online Turniere','Online events')]].map(([k,v])=>`<button data-ta="${k}" class="${tArt===k?'an':''}">${v}</button>`).join('');
+    if(tArt==='Online')unter.insertAdjacentHTML('beforeend',`<select id="tsort"><option value="datum">${L('Nach Datum','By date')}</option><option value="groesse" ${tSort==='groesse'?'selected':''}>${L('Nach Teilnehmerzahl','By players')}</option></select>`);
     const s=$('suche').value.toLowerCase();
-    $('galerie').innerHTML=(DATEN[qn(tArt)]?.turniere||[]).map((e,i)=>[e,i]).filter(([e])=>e[0].toLowerCase().includes(s)).sort((a,b)=>b[0][1].localeCompare(a[0][1]))
+    $('galerie').innerHTML=(DATEN[qn(tArt)]?.turniere||[]).map((e,i)=>[e,i]).filter(([e])=>e[0].toLowerCase().includes(s)).sort((a,b)=>(tArt==='Online'&&tSort==='groesse'?b[0][2]-a[0][2]:0)||b[0][1].localeCompare(a[0][1]))
       .map(([e,i])=>`<button class="zeile" data-tn="${i}">${e[1]} · <b>${esc(e[0])}</b>${tArt!=='City League'&&(tArt==='Online'||e[2]>16)?' · '+e[2]+' '+t('Spieler'):''}</button>`).join('')||`<p>${t('Keine Daten vorhanden.')}</p>`;
   }
   if(art==='decks'){
@@ -580,7 +592,7 @@ galerie=function(){
   }
 };
 unter.onclick=e=>{const b=e.target.closest('[data-ta]');if(b){tArt=b.dataset.ta;galerie()}};
-unter.onchange=e=>{if(e.target.id==='ordnung'){ordnung=e.target.value;galerie()}};
+unter.onchange=e=>{if(e.target.id==='tsort'){tSort=e.target.value;galerie()}if(e.target.id==='ordnung'){ordnung=e.target.value;galerie()}};
 function standings(){
   const e=DATEN[qn(tArt)].turniere[tNr];
   $('detail').innerHTML=`<h2>${esc(e[0])}</h2>`+tab([L('Platz','Place'),L('Spieler','Player'),'Deck'],(e[3]||[]).map((p,i)=>`<tr data-p="${i}" style="cursor:pointer"><td>${p[0]??'–'}</td><td><a>${esc(p[1])}</a></td><td>${mini(tArt,p)} ${esc(dn(p[3]))}</td></tr>`));
@@ -874,7 +886,7 @@ function springe(los){
   setTimeout(()=>{for(let i=0;i<16;i++){const t_=document.createElement('i');t_.className='tropfen';teich.append(t_);
       const x=(i-7.5)*13,y=40+Math.random()*60;t_.animate([{transform:'translate(0,0)',opacity:1},{transform:`translate(${x*.6}px,${-y}px)`,opacity:.9,offset:.45},{transform:`translate(${x}px,10px)`,opacity:0}],{duration:550,easing:'ease-out',fill:'forwards'})}
     teich.querySelector('.wasser').animate([{transform:'scale(1)'},{transform:'scale(1.25,1.5)'},{transform:'scale(1)'}],{duration:450})},880);
-  setTimeout(weiter,1450);
+  setTimeout(weiter,950);
 }
 const fuellen=()=>{start_.innerHTML=['links','rechts'].map(i=>`<section class="spalte">${g(i).innerHTML.replace(/ · /g,' ')}</section>`).join(startKnopf())};
 const heim=()=>{document.body.classList.add('heim');document.body.dataset.r='';nav.querySelectorAll('.an').forEach(x=>x.classList.remove('an'));art='';g('suche').value='';g('menu').hidden=true;galerie();fuellen();scrollTo(0,0)};
