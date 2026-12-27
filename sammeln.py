@@ -44,6 +44,12 @@ def verarbeite(q, standings, pairings, plaetze=16):
             normal = any(n == f"Mega {mon} ex" for n in namen)
             if mon in d["name"] and f"{mon} Z" not in d["name"] and hat_z and not normal:
                 d = x["deck"] = {**d, "name": d["name"].replace(mon, mon + " Z", 1)}
+    for x in standings:  # Metagross + Mega Stalobor ist ein eigenes Deck
+        d, l = x.get("deck"), x.get("decklist")
+        if not d or not l: continue
+        n = " ".join(k["name"] for k in l.get("pokemon") or [])
+        if "Mega Excadrill" in n and "Metagross" in n:
+            x["deck"] = {**d, "name": "Mega Excadrill Metagross"}
     for x in standings:  # Riffex nach Partner trennen
         d, l = x.get("deck"), x.get("decklist")
         if d and l and "Toxtricity" in d["name"]:
@@ -115,11 +121,14 @@ while genutzt < anzahl and seite <= 20:
     for t in liste:
         if genutzt >= anzahl: break
         if t["players"] < minimum: continue
-        if time.time() - calendar.timegm(time.strptime(t["date"][:10], "%Y-%m-%d")) < 3 * 86400: continue  # evtl. noch nicht beendet
-        info = get(f"/tournaments/{t['id']}/details")
+        if t.get("format") != "STANDARD": continue  # ausschließlich Standard
+        alter = time.time() - calendar.timegm(time.strptime(t["date"][:19], "%Y-%m-%dT%H:%M:%S"))
+        if alter < 10 * 3600: continue  # läuft vermutlich noch
+        frisch = alter < 3 * 86400  # junge Turniere bei jedem Lauf neu laden
+        info = get(f"/tournaments/{t['id']}/details", cache=not frisch)
         if not info.get("decklists"): continue
-        standings = get(f"/tournaments/{t['id']}/standings")
-        pairings = get(f"/tournaments/{t['id']}/pairings")
+        standings = get(f"/tournaments/{t['id']}/standings", cache=not frisch)
+        pairings = get(f"/tournaments/{t['id']}/pairings", cache=not frisch)
         if not pairings: continue
         q = quellen.setdefault("Online" if info.get("isOnline") else "Vor Ort",
                                {"turniere": [], "decks": {}, "karten": {}})
@@ -236,7 +245,7 @@ def city_leagues():
             platz = re.search(r"<td[^>]*>\s*(\d+)", zeile)
             if not liste or not platz or int(platz[1]) > CITY_PLAETZE: continue
             spieler = re.search(r"/players/jp/\d+[^>]*>(.*?)</a>", zeile, re.S)
-            deck = " ".join(re.findall(r'alt="([^"]+)"', zeile)).replace("-", " ").title() or "Andere"
+            deck = icons(zeile) or " ".join(re.findall(r'alt="([^"]+)"', zeile)).replace("-", " ").title() or "Andere"
             p = Decklisten()
             p.feed(seite_laden(f"{basis}/decks/list/jp/{liste[1]}"))
             if not p.liste["pokemon"]: continue
@@ -275,7 +284,8 @@ OFFIZIELL_TAGE, OFFIZIELL_PLAETZE = 61, 16
 
 def icons(t):
     a = [re.search(r'alt="([^"]+)"', i) for i in re.findall(r"<img[^>]*>", t) if "/pokemon/" in i]
-    return " ".join(i[1] for i in a if i).replace("-", " ").title()
+    namen = [re.sub(r"^(.+?)-mega(-[xyz])?$", r"mega-\1\2", i[1].lower()) for i in a if i]
+    return " ".join(namen).replace("-", " ").title()
 
 def labs_matchups(seite, q):
     """Deck-Matchups eines Turniers von Limitless Labs (Anzahl und Winrate je Gegner, nur Masters)."""

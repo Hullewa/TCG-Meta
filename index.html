@@ -107,6 +107,15 @@ if(window.JPKARTEN&&typeof DATEN!=='undefined'){const J=DATEN['City League JP']?
   J.bilder={...J.bilder,...JPKARTEN.bilder};J.img={...J.img,...JPKARTEN.img}}
 </script>
 <script>
+if(typeof DATEN!=='undefined')for(const[q,D]of Object.entries(DATEN)){
+  if(q==='Online'||q==='Vor Ort')continue;
+  const f=d=>d.replace(/(\S+) Mega\b( [XYZ](?![\w']))?/g,(m,a,z)=>'Mega '+a+(z||''));
+  const um=o=>Object.fromEntries(Object.entries(o||{}).map(([d,v])=>[f(d),v]));
+  D.decks=um(D.decks);for(const k in D.karten)D.karten[k]=um(D.karten[k]);
+  for(const x of Object.values(D.decks)){x.gegen=um(x.gegen);if(x.basis)x.basis=um(x.basis)}
+  for(const v of Object.values(D.karten))for(const x of Object.values(v))x.gegen=um(x.gegen);
+  for(const e of D.turniere||[]){for(const p of e[3]||[])p[3]=f(p[3]);if(e[4]){e[4].d=um(e[4].d);for(const k in e[4].k)e[4].k[k]=um(e[4].k[k])}}
+}
 // Alle Drucke mit gleichem Namen (auch japanische) zu einer Karte zusammenführen; nicht japanisch hat Vorrang
 if(typeof DATEN!=='undefined'){
   const rn=k=>k.replace(/ \([^()]*\)$/,''), jp=(D,k)=>(D.img?.[k]||'').includes('/tpc/');
@@ -397,7 +406,7 @@ let gruppe={};
 // 2: Varianten eines Decks zusammenfassen (kürzester enthaltener Deckname ist der Haupttyp)
 function gruppiere(A){
   const namen=Object.keys(A.decks).sort((a,b)=>worte(a).length-worte(b).length||A.decks[b].listen-A.decks[a].listen);
-  const g=d=>gruppe[d]??=namen.find(x=>x!==d&&worte(x).length<worte(d).length&&!/toxtricity/i.test(d)&&worte(x).every(w=>worte(d).includes(w)))||d;
+  const g=d=>gruppe[d]??=namen.find(x=>x!==d&&worte(x).length<worte(d).length&&!/toxtricity/i.test(d)&&(!(/excadrill/i.test(d)&&/metagross/i.test(d))||(/excadrill/i.test(x)&&/metagross/i.test(x)))&&worte(x).every(w=>worte(d).includes(w)))||d;
   gruppe={};namen.forEach(g);
   const add3=(a={},b={},f)=>{const z={...a};for(const[k,v]of Object.entries(b)){const n_=f?f(k):k;z[n_]=z[n_]?z[n_].map((x,i)=>x+v[i]):v}return z};
   const um=(o)=>{const z={};for(const[d,v]of Object.entries(o)){const x=g(d),a=z[x]||{listen:0,kopien:0};
@@ -851,8 +860,22 @@ body.heim #pille{opacity:0}body.heim nav button.an{color:var(--tx)!important}
 </style>
 <script>
 {const g=i=>document.getElementById(i), nav=document.querySelector('nav'), start_=document.createElement('div');start_.id='start';g('galerie').before(start_);
-const startKnopf=()=>{const k=Object.entries(Q.karten).filter(([k])=>Q.bilder[k]?.[0]==='pokemon').map(([k,v])=>[k,Object.values(v).reduce((a,x)=>a+x.listen,0)]).sort((a,b)=>b[1]-a[1])[0]?.[0];
-  return `<button id="los">${k?`<span class="loskarte">${bild(k)}</span>`:''}<b>${L('Datenbank öffnen','Open database')} ➜</b><small>${L('Hier tippen','Tap here')}</small></button>`};
+const startKnopf=()=>{ // Full-Art-Jugong: Phantasmal Flames #97 (Illustration Rare)
+  const karte_=`<span class="bild">Jugong<img alt="Jugong" src="https://limitlesstcg.nyc3.cdn.digitaloceanspaces.com/tpci/PFL/PFL_097_R_EN_SM.png" onerror="if(this.dataset.f)this.remove();else{this.dataset.f=1;this.src='https://limitlesstcg.nyc3.cdn.digitaloceanspaces.com/tpci/PFL/PFL_097_R_EN.png'}"></span>`;
+  return `<button id="los"><span class="teich"><span class="tauch"><span class="loskarte">${karte_}</span></span><span class="wasser"></span></span><b>${L('Datenbank öffnen','Open database')} ➜</b><small>${L('Hier tippen','Tap here')}</small></button>`};
+let springt=false;
+function springe(los){
+  const weiter=()=>{springt=false;nav.querySelector('[data-a=""]').click()};
+  const karte_=los.querySelector('.loskarte'), teich=los.querySelector('.teich');
+  if(springt)return;
+  if(!karte_.animate||matchMedia('(prefers-reduced-motion:reduce)').matches)return weiter();
+  springt=true;karte_.style.animation='none';
+  karte_.animate([{transform:'none'},{transform:'translateY(14px) scale(1.04,.94)',offset:.14},{transform:'translateY(-70px) rotate(-12deg)',offset:.45},{transform:'translateY(0) rotate(70deg)',offset:.68},{transform:'translateY(260px) rotate(165deg)'}],{duration:900,easing:'ease-in-out',fill:'forwards'});
+  setTimeout(()=>{for(let i=0;i<16;i++){const t_=document.createElement('i');t_.className='tropfen';teich.append(t_);
+      const x=(i-7.5)*13,y=40+Math.random()*60;t_.animate([{transform:'translate(0,0)',opacity:1},{transform:`translate(${x*.6}px,${-y}px)`,opacity:.9,offset:.45},{transform:`translate(${x}px,10px)`,opacity:0}],{duration:550,easing:'ease-out',fill:'forwards'})}
+    teich.querySelector('.wasser').animate([{transform:'scale(1)'},{transform:'scale(1.25,1.5)'},{transform:'scale(1)'}],{duration:450})},600);
+  setTimeout(weiter,1150);
+}
 const fuellen=()=>{start_.innerHTML=['links','rechts'].map(i=>`<section class="spalte">${g(i).innerHTML.replace(/ · /g,' ')}</section>`).join(startKnopf())};
 const heim=()=>{document.body.classList.add('heim');document.body.dataset.r='';nav.querySelectorAll('.an').forEach(x=>x.classList.remove('an'));art='';g('suche').value='';g('menu').hidden=true;galerie();fuellen();scrollTo(0,0)};
 const vorG=galerie;galerie=function(){vorG();if(document.body.classList.contains('heim')){nav.querySelectorAll('.an').forEach(x=>x.classList.remove('an'));fuellen()}};
@@ -875,7 +898,7 @@ document.addEventListener('click',()=>{if(document.body.classList.contains('heim
         el.animate?.([{clipPath:`inset(-20px ${b.right-R.left}px -20px ${L.right-b.left}px)`},{clipPath:`inset(-20px ${b.right-innerWidth}px -20px ${-b.left}px)`}],zeit)}
       document.querySelectorAll('.seite').forEach(el=>el.animate?.([{opacity:0},{opacity:0,offset:.7},{opacity:1}],{duration:zeit.duration+250}))}
     tueren=[]});
-start_.addEventListener('click',e=>{if(e.target.closest('#los')){nav.querySelector('[data-a=""]').click();return}const b=e.target.closest('[data-d]');if(b){deck=b.dataset.d;variante='';dl=ev=null;detail();g('dlg').showModal()}});
+start_.addEventListener('click',e=>{if(e.target.closest('#los')){springe(e.target.closest('#los'));return}const b=e.target.closest('[data-d]');if(b){deck=b.dataset.d;variante='';dl=ev=null;detail();g('dlg').showModal()}});
 heim();}
 </script><style>
 body{transition:--ak .45s ease!important}
@@ -929,4 +952,16 @@ const f=document.getElementById('suche'),alt=f.oninput;if(alt){let z;f.oninput=e
 {const bg=document.getElementById('bg'),f=['#ffd23f','#ff7a59','#c58bff','#4fc3ff','#5ee08a'];
 for(let i=0;i<18;i++){const e=document.createElement('i');e.className='funke';
   e.style.cssText=`left:${(i*5.6+Math.random()*4)}%;--g:${3+Math.random()*5}px;--f:${f[i%5]};--t:${16+Math.random()*18}s;--v:-${Math.random()*30}s;--x:${Math.random()*120-60}px`;bg.append(e)}}
-</script></body></html>
+</script><script>
+{const alt=dn;dn=d=>sp==='de'?alt(d).replace(/\bMega /g,'Mega-'):alt(d);
+const heim=document.body.classList.contains('heim');galerie();if(heim)document.querySelector('h1').click()}
+</script><style>
+.teich{position:relative;display:block;width:220px;padding:0 35px 34px}.tauch{display:block;clip-path:inset(-120px -80px -6px -80px)}
+.teich .loskarte{width:150px;margin:auto;position:relative}
+.wasser{position:absolute;left:0;right:0;bottom:6px;height:52px;border-radius:50%;z-index:2;background:radial-gradient(closest-side,#7fe3ffee,#2b8fe6dd 55%,#1b4fb0aa 80%,transparent);box-shadow:0 0 24px #4fc3ff66}
+.wasser::before,.wasser::after{content:"";position:absolute;inset:12px 22px;border:2px solid #ffffff99;border-radius:50%;animation:welle 2.4s ease-out infinite}.wasser::after{animation-delay:1.2s}
+@keyframes welle{from{transform:scale(.4);opacity:1}to{transform:scale(1.35);opacity:0}}
+.tropfen{position:absolute;left:50%;bottom:34px;width:9px;height:9px;border-radius:50%;background:#9fe8ff;z-index:3}
+@media(max-width:640px){.teich{width:170px;padding:0 33px 30px}.teich .loskarte{width:104px}}
+@media(prefers-reduced-motion:reduce){.wasser::before,.wasser::after{animation:none}}
+</style><script>if(document.body.classList.contains('heim'))document.querySelector('h1').click()</script></body></html>
