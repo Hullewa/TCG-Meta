@@ -1,6 +1,6 @@
 <!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>TCG Meta-Analyse</title>
-<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;600&family=Barlow+Condensed:ital,wght@0,700;1,800&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;600&family=Barlow+Condensed:ital,wght@0,700;1,800&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
 <style>
 :root{--bg:#0d1020;--fl:#181d36;--li:#2b3257;--tx:#eef0ff;--mu:#9aa1c7;--ak:#ffcb05}
 *{box-sizing:border-box}body{margin:0;background:radial-gradient(circle at 50% -10%,#273170,var(--bg) 55%) fixed;color:var(--tx);font:15px Outfit,system-ui,sans-serif}
@@ -90,7 +90,8 @@ td,th{padding:7px 4px;font-size:13px}td small{display:block}
 }
 #menu{position:fixed;z-index:6;display:flex;flex-direction:column;gap:4px;padding:8px;background:var(--fl);border:1px solid var(--li);border-radius:16px;box-shadow:0 10px 30px #000a;right:10px}#menu[hidden]{display:none}#menu button{text-align:left;padding:12px 18px}
 #quellen{display:flex;flex-wrap:wrap;gap:4px 14px;border:1px solid var(--li);border-radius:14px;padding:6px 14px 10px;margin:0;flex:1 1 100%}#quellen legend{color:var(--mu);font-size:13px;padding:0 6px}#quellen label{display:flex;align-items:center;gap:6px;padding:4px 0;cursor:pointer}#quellen input{flex:none;width:20px;height:20px;min-width:0;accent-color:var(--ak);padding:0}
-</style><style>body{overflow-x:hidden}</style></head><body><div id="bg"></div><button id="sprache"></button>
+</style><style>body{overflow-x:hidden}</style><link rel="preload" href="daten.js" as="script"></head><body><div id="lade" style="position:fixed;inset:0;z-index:99999;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;background:#100d24;color:#fff;font:600 22px system-ui,sans-serif;transition:opacity .25s">
+<span style="width:46px;height:46px;border-radius:50%;border:5px solid #ffffff2a;border-top-color:#ffd23f;animation:dreh_l .8s linear infinite"></span>TCG Meta-Analyse<style>@keyframes dreh_l{to{rotate:360deg}}</style></div><div id="bg"></div><button id="sprache"></button>
 <main>
 <h1>TCG <b>Meta</b>-<span data-t="Analyse">Analyse</span></h1><div style="color:var(--mu);font-size:13px;opacity:.7">by Hullewa</div><p id="info"></p>
 <div id="faecher"></div>
@@ -323,7 +324,7 @@ function detail(){
 }
 if(typeof DATEN==='undefined'||!Object.keys(DATEN).length) window.DATEN={Online:{turniere:[],decks:{},karten:{},bilder:{}}};
 {
-  DATEN['Alle Quellen']=zusammen();
+  DATEN['Alle Quellen']={turniere:[],decks:{},karten:{},bilder:{}};
   $('quelle').innerHTML=['Alle Quellen',...Object.keys(DATEN).filter(k=>!k.startsWith('City League ')&&k!=='Alle Quellen')].map(k=>`<option value="${k}">${k}</option>`).join('');
   $('quelle').onchange=start; $('suche').oninput=galerie;
   document.querySelectorAll('[data-a]').forEach(b=>b.onclick=()=>{art=b.dataset.a;document.querySelectorAll('[data-a]').forEach(x=>x.classList.toggle('an',x===b));galerie()});
@@ -853,4 +854,7 @@ body{transition:--ak .45s ease!important}
  #quellen{font-size:13px}.leiste{max-width:100%}.roll{max-width:100%;overflow-x:auto}
  #detail .namen .bild{width:90px}#detail label{padding:6px 10px;font-size:13px}
 }
-</style><style>#meta{display:inline-flex;gap:4px;padding:4px!important;flex-wrap:wrap}.wahl{padding:5px 12px;border-radius:99px}.wahl.an{background:var(--ak);color:#111;font-weight:600}</style></body></html>
+</style><style>#meta{display:inline-flex;gap:4px;padding:4px!important;flex-wrap:wrap}.wahl{padding:5px 12px;border-radius:99px}.wahl.an{background:var(--ak);color:#111;font-weight:600}</style><script>
+{const l=document.getElementById('lade'), weg=()=>requestAnimationFrame(()=>{l.style.opacity=0;setTimeout(()=>l.remove(),260)});
+Promise.race([document.fonts?.ready,new Promise(r=>setTimeout(r,1200))]).then(weg,weg);}
+</script></body></html>
