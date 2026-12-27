@@ -157,7 +157,7 @@ function start(){
   $('quellen').innerHTML=`<legend>${t('Datenquellen')}</legend>`+QUELLEN.map(k=>`<label><input type="checkbox" value="${k}" ${gewaehlt.has(k)&&da(k)?'checked':''} ${da(k)?'':'disabled'}> ${t(k)}${da(k)?'':' ('+t('keine Daten')+')'}</label>`).join('');
   $('meta').hidden=!(gewaehlt.has('City League')&&da('City League')&&DATEN['City League DE']);
   $('meta').innerHTML=[['jp','Japan'],['de',t('Bei uns schon spielbar')]].map(([m,x])=>`<span data-m="${m}" class="wahl ${(m==='de')===nurDE?'an':''}">${(m==='de')===nurDE?'✓ ':''}<i class="flagge ${m}"></i> ${x}</span>`).join('');
-  const keys=QUELLEN.filter(k=>gewaehlt.has(k)&&da(k)).map(k=>k!=='City League'?k:nurDE?(DATEN['City League DE']?'City League DE':k):(DATEN['City League JP']?'City League JP':k));
+  const keys=QUELLEN.filter(k=>gewaehlt.has(k)&&da(k)).map(k=>k!=='City League'?k:qn(k));
   Q=zwischen[keys]??=zusammen(keys);faecher();$('info').textContent=`${Q.turniere.length} ${t('Turniere')} · ${listen()} ${t('Decklisten')}${$('quelle').value==='Offiziell'?' · Top 16':''}${$('quelle').value==='City League'?' · Japan, Top 8 · '+t('keine Matchdaten, daher keine Winrates'):''}`;galerie()}
 function deckGesamt(d){return Object.entries(Q.decks[d].gegen).filter(([g])=>g!==d).map(x=>x[1]).reduce(plus,[0,0,0])}
 function top4(d){
@@ -260,6 +260,7 @@ document.addEventListener('change',e=>{const x=e.target;if(!x.closest('#tools')|
   if(x.dataset.f)feld[x.dataset.f]=+x.value;else if(x.id==='my')my=x.value;else if(x.id==='opp')opp=x.value;else if(x.id==='kop')kop=+x.value;else if(x.id==='bas')basis=+x.value;
   tools()});
 const neuJP=k=>+(!nurDE&&(DATEN['City League JP']?.img?.[k]||'').includes('/tpc/'));
+function qn(q){return q==='City League'&&nurDE&&DATEN['City League DE']?'City League DE':q}
 function galerie(){
   $('trend').hidden=art!=='trends'; $('galerie').hidden=art==='trends'||art==='tools'; $('tools').hidden=art!=='tools';
   if(art==='tools'){$('mehr').hidden=true;tools();document.querySelectorAll('[data-a="pokemon"],[data-a="trainer"],[data-a="energy"]').forEach(b=>b.hidden=true);return}
@@ -382,7 +383,7 @@ function namenskarten(d){
 }
 const src=k=>Q.img?.[k]||kurl(k);
 // 9 + 10: alle erfassten Listen
-const alleListen=()=>['Online','City League','Offiziell'].flatMap(q=>(DATEN[q]?.turniere||[]).flatMap(e=>(e[3]||[]).map(p=>({q,e,p}))));
+const alleListen=()=>['Online','City League','Offiziell'].flatMap(q=>(DATEN[qn(q)]?.turniere||[]).flatMap(e=>(e[3]||[]).map(p=>({q,e,p}))));
 const fp=p=>p[4].map(([c,k])=>c+'|'+k).sort().join();
 let von=new Set(['Online','City League','Offiziell']), sortiert='datum', variante='';
 function zeig({q,e,p}){
@@ -465,7 +466,7 @@ const setzen=()=>{const b=nav.querySelector('button.an');if(!b)return;
   const i=knoepfe.indexOf(b);if(i===vorher)return;
   // Inhalt schwenkt aus der passenden Richtung herein
   if(!matchMedia('(prefers-reduced-motion:reduce)').matches)for(const id of ['galerie','trend','tools'])
-    document.getElementById(id).animate?.([{opacity:0,transform:`translateX(${i>vorher?60:-60}px)`},{opacity:1,transform:'none'}],{duration:320,easing:'ease-out'});
+    document.getElementById(id).animate?.([{opacity:0,transform:`translateX(${i>vorher?60:-60}px)`},{opacity:1,transform:'none'}],{duration:180,easing:'ease-out'});
   vorher=i};
 new MutationObserver(setzen).observe(nav,{subtree:true,attributes:true,childList:true,characterData:true,attributeFilter:['class']});
 addEventListener('resize',setzen);document.fonts?.ready.then(setzen);setzen()}
@@ -530,7 +531,7 @@ galerie=function(){
   if(art==='turniere'){
     unter.innerHTML=[['Offiziell','Regionals'],['City League','City Leagues'],['Online',L('Online Turniere','Online events')]].map(([k,v])=>`<button data-ta="${k}" class="${tArt===k?'an':''}">${v}</button>`).join('');
     const s=$('suche').value.toLowerCase();
-    $('galerie').innerHTML=(DATEN[tArt]?.turniere||[]).map((e,i)=>[e,i]).filter(([e])=>e[0].toLowerCase().includes(s)).sort((a,b)=>b[0][1].localeCompare(a[0][1]))
+    $('galerie').innerHTML=(DATEN[qn(tArt)]?.turniere||[]).map((e,i)=>[e,i]).filter(([e])=>e[0].toLowerCase().includes(s)).sort((a,b)=>b[0][1].localeCompare(a[0][1]))
       .map(([e,i])=>`<button class="zeile" data-tn="${i}">${e[1]} · <b>${esc(e[0])}</b>${tArt!=='City League'&&(tArt==='Online'||e[2]>16)?' · '+e[2]+' '+t('Spieler'):''}</button>`).join('')||`<p>${t('Keine Daten vorhanden.')}</p>`;
   }
   if(art==='decks'){
@@ -542,11 +543,11 @@ galerie=function(){
 unter.onclick=e=>{const b=e.target.closest('[data-ta]');if(b){tArt=b.dataset.ta;galerie()}};
 unter.onchange=e=>{if(e.target.id==='ordnung'){ordnung=e.target.value;galerie()}};
 function standings(){
-  const e=DATEN[tArt].turniere[tNr];
+  const e=DATEN[qn(tArt)].turniere[tNr];
   $('detail').innerHTML=`<h2>${esc(e[0])}</h2>`+tab([L('Platz','Place'),L('Spieler','Player'),'Deck'],(e[3]||[]).map((p,i)=>`<tr data-p="${i}" style="cursor:pointer"><td>${p[0]??'–'}</td><td><a>${esc(p[1])}</a></td><td>${mini(tArt,p)} ${esc(dn(p[3]))}</td></tr>`));
 }
 $('galerie').addEventListener('click',e=>{const b=e.target.closest('[data-tn]');if(!b)return;tNr=+b.dataset.tn;deck=null;dl=ev=null;standings();$('dlg').showModal()});
-$('detail').addEventListener('click',e=>{const z=e.target.closest('[data-p]');if(!z)return;const D=DATEN[tArt];for(const f of ['bilder','de','img'])Q[f]={...D[f],...Q[f]};zeig({q:tArt,e:D.turniere[tNr],p:D.turniere[tNr][3][z.dataset.p]});$('dlg').scrollTop=0});
+$('detail').addEventListener('click',e=>{const z=e.target.closest('[data-p]');if(!z)return;const D=DATEN[qn(tArt)];for(const f of ['bilder','de','img'])Q[f]={...D[f],...Q[f]};zeig({q:tArt,e:D.turniere[tNr],p:D.turniere[tNr][3][z.dataset.p]});$('dlg').scrollTop=0});
 // Menü direkt am Tools-Reiter
 {const k=document.querySelector('[data-a="tools"]'),m=document.getElementById('menu');
 k.onclick=e=>{e.stopPropagation();m.hidden=!m.hidden;if(m.hidden)return;
@@ -771,7 +772,7 @@ const altG=galerie;galerie=function(){
   if(art==='tools'&&tool==='bauen')art='bauen';
   altG();
   if(art==='bauen')document.querySelectorAll('[data-a]').forEach(x=>x.classList.toggle('an',x.dataset.a==='tools'));
-  if(art==='turniere')document.querySelectorAll('[data-tn]').forEach(b=>{const p=DATEN[tArt].turniere[b.dataset.tn][3]?.find(x=>x[0]===1);if(p)b.insertAdjacentHTML('beforeend',`<br><small>🏆 ${mini(tArt,p)} ${esc(dn(p[3]))}</small>`)});
+  if(art==='turniere')document.querySelectorAll('[data-tn]').forEach(b=>{const p=DATEN[qn(tArt)].turniere[b.dataset.tn][3]?.find(x=>x[0]===1);if(p)b.insertAdjacentHTML('beforeend',`<br><small>🏆 ${mini(tArt,p)} ${esc(dn(p[3]))}</small>`)});
 };
 // Deutsche Decknamen aus allen Quellen
 let paare=null;
@@ -833,9 +834,9 @@ document.addEventListener('click',e=>{
   },true);
 document.addEventListener('click',()=>{if(document.body.classList.contains('heim'))return;
     tueren.forEach(([x,r],i)=>{x.style.cssText=`position:fixed;left:${r.left}px;top:${r.top}px;width:${r.width}px;height:${r.height}px;margin:0;z-index:4;pointer-events:none;overflow:hidden`;document.body.append(x);
-      const a=x.animate?.([{transform:'none'},{transform:`translateX(${i?innerWidth-r.left:-r.right}px)`}],{duration:matchMedia('(prefers-reduced-motion:reduce)').matches?1:650,easing:'cubic-bezier(.7,0,.25,1)'});
+      const a=x.animate?.([{transform:'none'},{transform:`translateX(${i?innerWidth-r.left:-r.right}px)`}],{duration:matchMedia('(prefers-reduced-motion:reduce)').matches?1:450,easing:'cubic-bezier(.7,0,.25,1)'});
       a?a.onfinish=()=>x.remove():x.remove()});
-    if(tueren.length===2){const[[,L],[,R]]=tueren, zeit={duration:matchMedia('(prefers-reduced-motion:reduce)').matches?1:650,easing:'cubic-bezier(.7,0,.25,1)'};
+    if(tueren.length===2){const[[,L],[,R]]=tueren, zeit={duration:matchMedia('(prefers-reduced-motion:reduce)').matches?1:450,easing:'cubic-bezier(.7,0,.25,1)'};
       for(const el of document.querySelector('main').children){
         if(el.matches('h1,h1+div,#info,nav,dialog,#start,script,style')||el.hidden)continue;
         const b=el.getBoundingClientRect();
@@ -857,4 +858,26 @@ body{transition:--ak .45s ease!important}
 </style><style>#meta{display:inline-flex;gap:4px;padding:4px!important;flex-wrap:wrap}.wahl{padding:5px 12px;border-radius:99px}.wahl.an{background:var(--ak);color:#111;font-weight:600}</style><script>
 {const l=document.getElementById('lade'), weg=()=>requestAnimationFrame(()=>{l.style.opacity=0;setTimeout(()=>l.remove(),260)});
 Promise.race([document.fonts?.ready,new Promise(r=>setTimeout(r,1200))]).then(weg,weg);}
+</script><script>
+// Neue japanische Karten samt Bildern gehören nur zur Japan-Ansicht
+{const vorher=zusammen;zusammen=keys=>{const A=vorher(keys),J=DATEN['City League JP'];
+  if(J&&keys.includes('City League'))for(const[k,b]of Object.entries(J.bilder||{})){A.bilder[k]??=b;A.karten[k]??={};if(J.img?.[k])A.img[k]??=J.img[k]}
+  return A};
+for(const k in zwischen)delete zwischen[k];
+const heim=document.body.classList.contains('heim');start();if(heim)document.querySelector('h1').click()}
+</script><style>
+/* Ruhige, flüssige Darstellung: keine seitenweiten Neuberechnungen während der Übergänge */
+body{transition:none!important}#bg::before,#bg::after{animation:none!important;will-change:auto}
+nav{transition:background-color .3s,border-color .3s}#pille{transition:translate .3s cubic-bezier(.3,1.2,.5,1),width .3s,background-color .3s!important}
+.karte,.deck,.zeile{content-visibility:auto}.karte{contain-intrinsic-size:auto 250px}.deck{contain-intrinsic-size:auto 280px}.zeile{contain-intrinsic-size:auto 56px}
+.bild:has(img){color:transparent}.karte img,.art img{animation:da .2s ease-out}@keyframes da{from{opacity:0}}
+</style>
+<script>
+// Ergebnisse merken statt bei jedem Reiterwechsel neu zu berechnen
+{const merke=fn=>{const c=new WeakMap();return a=>{let m=c.get(Q);if(!m)c.set(Q,m=new Map());const k=sp+'|'+nurDE+'|'+a;if(!m.has(k))m.set(k,fn(a));return m.get(k)}};
+dn=merke(dn);deckGesamt=merke(deckGesamt);{const k=merke(namenskarten);namenskarten=d=>[...k(d)]}
+// Alte, überflüssige Bildsuche je Deck abschalten (die Kacheln nutzen namenskarten)
+leitkarte=()=>null;
+// Suche erst nach kurzer Tipppause ausführen
+const f=document.getElementById('suche'),alt=f.oninput;if(alt){let z;f.oninput=e=>{clearTimeout(z);z=setTimeout(()=>alt.call(f,e),130)}}}
 </script></body></html>
