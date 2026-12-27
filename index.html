@@ -90,7 +90,7 @@ td,th{padding:7px 4px;font-size:13px}td small{display:block}
 }
 #menu{position:fixed;z-index:6;display:flex;flex-direction:column;gap:4px;padding:8px;background:var(--fl);border:1px solid var(--li);border-radius:16px;box-shadow:0 10px 30px #000a;right:10px}#menu[hidden]{display:none}#menu button{text-align:left;padding:12px 18px}
 #quellen{display:flex;flex-wrap:wrap;gap:4px 14px;border:1px solid var(--li);border-radius:14px;padding:6px 14px 10px;margin:0;flex:1 1 100%}#quellen legend{color:var(--mu);font-size:13px;padding:0 6px}#quellen label{display:flex;align-items:center;gap:6px;padding:4px 0;cursor:pointer}#quellen input{flex:none;width:20px;height:20px;min-width:0;accent-color:var(--ak);padding:0}
-</style></head><body><div id="bg"></div><button id="sprache"></button>
+</style><style>body{overflow-x:hidden}</style></head><body><div id="bg"></div><button id="sprache"></button>
 <main>
 <h1>TCG <b>Meta</b>-<span data-t="Analyse">Analyse</span></h1><div style="color:var(--mu);font-size:13px;opacity:.7">by Hullewa</div><p id="info"></p>
 <div id="faecher"></div>
@@ -195,7 +195,7 @@ function trends(){
   const zelle=(a,b)=>a===null?'–':`${a.toFixed(1)} %${b===null?'':` <b class="${a>=b?'gut':'schlecht'}">${a>=b?'▲':'▼'}${Math.abs(a-b).toFixed(1)}</b>`}`;
   let z=[];
   if(tAb==='decks') z=Object.entries(neu.D).filter(([d,v])=>v[0]>=5&&(!tDeck||d===tDeck)).map(([d,v])=>{const o=alt.D[d];return [dn(d),'',v[0]/neu.alle*100,(o?.[0]||0)/(alt.alle||1)*100,quote(v),quote(o)]});
-  else z=Object.entries(neu.K).map(([s,v])=>{const [k,d]=s.split('|'),N=neu.D[d][0],O=alt.D[d]?.[0],o=alt.K[s];return (!tDeck||d===tDeck)&&N>=10&&O>=10&&v[0]>=3&&v[0]/N<.8?[nm(k),dn(d),v[0]/N*100,(o?.[0]||0)/O*100,quote(v),quote(o),k]:null}).filter(Boolean);
+  else z=Object.entries(neu.K).map(([s,v])=>{const [k,d]=s.split('|'),N=neu.D[d][0],O=alt.D[d]?.[0],o=alt.K[s];return (!tDeck||d===tDeck)&&N>=10&&O>=10&&v[0]>=3&&v[0]/N<=.35?[nm(k),dn(d),v[0]/N*100,(o?.[0]||0)/O*100,quote(v),quote(o),k]:null}).filter(Boolean);
   // nur Aufsteiger: Playrate oder Winrate gestiegen
   z=z.filter(x=>alt.alle&&(x[2]>x[3]||(x[4]!==null&&x[5]!==null&&x[4]>x[5]))).sort((a,b)=>(b[2]-b[3])-(a[2]-a[3])).slice(0,30);
   const decks=Object.keys(neu.D).sort((a,b)=>neu.D[b][0]-neu.D[a][0]);
@@ -348,4 +348,141 @@ document.addEventListener('click',e=>{const b=e.target.closest('#menu [data-w]')
   tool=b.dataset.w;art='tools';document.body.dataset.r='tools';
   document.querySelectorAll('[data-a]').forEach(x=>x.classList.toggle('an',x===knopf));galerie()})}
 window.addEventListener('error',e=>{document.getElementById('info').textContent='Fehler: '+e.message});
-</script></body></html>
+</script><style>
+@media(min-width:1500px){body{padding:0 280px}.seite{display:block!important}}
+.seite{display:none;position:fixed;top:20px;bottom:20px;width:250px;overflow:auto;background:var(--fl);border-radius:18px;padding:14px;border-top:4px solid var(--ak);animation:auf .6s both}
+#links{left:16px}#rechts{right:16px}.seite button{display:block;width:100%;text-align:left;border-radius:10px;margin:5px 0;font-size:13px;background:linear-gradient(90deg,color-mix(in srgb,var(--ak) 28%,transparent) var(--p,0%),transparent 0)}
+@keyframes auf{from{opacity:0;translate:0 14px}}.deck,.zeile,#trend,#tools{animation:auf .45s both}.deck:nth-child(even){animation-delay:.08s}
+h1 b{animation:glanz 5s ease-in-out infinite}@keyframes glanz{50%{filter:drop-shadow(0 0 14px var(--ak))}}
+.art{display:flex!important;justify-content:center;gap:6px;padding-top:10px}.art img{position:static!important;width:34%!important;align-self:start;border-radius:6px;transition:.25s}.deck:hover .art img{translate:0 -5px}
+.namen{display:flex;gap:8px;flex-wrap:wrap}.namen .bild{width:110px}
+</style>
+<aside class="seite" id="links"></aside><aside class="seite" id="rechts"></aside>
+<script>
+const roh=k=>k.replace(/ \([^()]*\)$/,''), worte=d=>d.toLowerCase().split(/\s+/).filter(w=>w!=='ex'&&w!=='mega');
+let gruppe={};
+// 2: Varianten eines Decks zusammenfassen (kürzester enthaltener Deckname ist der Haupttyp)
+function gruppiere(A){
+  const namen=Object.keys(A.decks).sort((a,b)=>worte(a).length-worte(b).length||A.decks[b].listen-A.decks[a].listen);
+  const g=d=>gruppe[d]??=namen.find(x=>x!==d&&worte(x).length<worte(d).length&&worte(x).every(w=>worte(d).includes(w)))||d;
+  gruppe={};namen.forEach(g);
+  const add3=(a={},b={},f)=>{const z={...a};for(const[k,v]of Object.entries(b)){const n_=f?f(k):k;z[n_]=z[n_]?z[n_].map((x,i)=>x+v[i]):v}return z};
+  const um=(o)=>{const z={};for(const[d,v]of Object.entries(o)){const x=g(d),a=z[x]||{listen:0,kopien:0};
+    z[x]={listen:a.listen+v.listen,kopien:a.kopien+(v.kopien||0),gegen:add3(a.gegen,v.gegen,g),basis:add3(a.basis,v.basis||v.gegen,g)}}return z};
+  return {...A,decks:um(A.decks),karten:Object.fromEntries(Object.entries(A.karten).map(([k,v])=>[k,um(v)])),
+    turniere:A.turniere.map(e=>[e[0],e[1],e[2],(e[3]||[]).map(p=>[p[0],p[1],p[2],g(p[3]),p[4]]),
+      e[4]&&{d:add3({},e[4].d,g),k:Object.fromEntries(Object.entries(e[4].k).map(([k,v])=>[k,add3({},v,g)]))}])};
+}
+// 4: Karten aus dem Decknamen
+function namenskarten(d){
+  const c=Object.entries(Q.karten).filter(([k,v])=>v[d]&&Q.bilder[k]?.[0]==='pokemon');
+  return [...new Set(worte(d).map(w=>c.filter(([k])=>roh(k).toLowerCase().includes(w)).sort((a,b)=>(/ ex /i.test(b[0])-/ ex /i.test(a[0]))||b[1][d].kopien-a[1][d].kopien)[0]?.[0]).filter(Boolean))].slice(0,3);
+}
+const src=k=>Q.img?.[k]||kurl(k);
+// 9 + 10: alle erfassten Listen
+const alleListen=()=>['Online','City League','Offiziell'].flatMap(q=>(DATEN[q]?.turniere||[]).flatMap(e=>(e[3]||[]).map(p=>({q,e,p}))));
+const fp=p=>p[4].map(([c,k])=>c+'|'+k).sort().join();
+let von=new Set(['Online','City League','Offiziell']), sortiert='datum', variante='';
+function zeig({q,e,p}){
+  const f=fp(p), gleich=alleListen().filter(x=>fp(x.p)===f&&!(x.e===e&&x.p===p));
+  $('detail').innerHTML=`<h2>${esc(dn(p[3]))}</h2><p>${esc(p[1])} · ${esc(e[0])} · ${e[1]} · ${L('Platz','Place')} ${p[0]}</p><button id="kopie">${t('Liste kopieren')}</button><div class="liste">${p[4].map(([c,k])=>`<span><span>${bild(k)}<b class="anz">${c}</b></span></span>`).join('')}</div>`
+   +(gleich.length?`<h3>${L('Same 60 ebenfalls gespielt von','Same 60 also played by')}:</h3>`+tab([L('Spieler','Player'),L('Datum','Date'),L('Turnier','Event'),L('Platz','Place'),L('Teilnehmer','Players')],gleich.map(x=>`<tr><td>${esc(x.p[1])}</td><td>${x.e[1]}</td><td>${esc(x.e[0])}</td><td>${x.p[0]}</td><td>${x.q==='Online'||(x.q==='Offiziell'&&x.e[2]>16)?x.e[2]:'–'}</td></tr>`)):'');
+  $('kopie').onclick=()=>navigator.clipboard.writeText(p[4].map(([c,k])=>{const b=Q.bilder[k]||DATEN[q].bilder[k]||[];return `${c} ${roh(k)} ${b[1]||''} ${b[2]||''}`}).join('\n'));
+}
+let gezeigt=[];
+function deckSeite(){
+  const d=deck, listen_=alleListen().filter(x=>(gruppe[x.p[3]]||x.p[3])===d), ges=Q.decks[d].listen||1;
+  // 3: Varianten nach prägender Karte
+  const kand=Object.entries(Q.karten).filter(([k,v])=>v[d]&&v[d].listen/ges>=.05&&v[d].listen/ges<=.85).sort((a,b)=>b[1][d].listen-a[1][d].listen).slice(0,25).map(x=>x[0]);
+  if(!kand.includes(variante))variante='';
+  let v='';
+  if(variante){
+    const hat=x=>x.p[4].some(([,k])=>k===variante), A=listen_.filter(hat), B=listen_.filter(x=>!hat(x));
+    const schnitt=l=>{const s={};for(const x of l)for(const[c,k]of x.p[4])s[k]=(s[k]||0)+c/l.length;return s}, a=schnitt(A), b=schnitt(B);
+    const diff=[...new Set([...Object.keys(a),...Object.keys(b)])].map(k=>[k,a[k]||0,b[k]||0]).filter(x=>Math.abs(x[1]-x[2])>=.5).sort((x,y)=>Math.abs(y[1]-y[2])-Math.abs(x[1]-x[2])).slice(0,15);
+    const m=Q.karten[variante][d].gegen, all=Q.decks[d].basis||Q.decks[d].gegen;
+    v=(A.length&&B.length?tab([L('Karte','Card'),L('Mit Variante','With variant'),L('Ohne','Without')],diff.map(([k,x,y])=>`<tr><td>${esc(nm(k))}</td><td>${x.toFixed(1)}</td><td>${y.toFixed(1)}</td></tr>`)):'')
+     +tab([L('Gegner','Opponent'),L('Mit Variante','With variant'),L('Ohne','Without')],Object.entries(m).filter(([g])=>g!==d&&all[g]).sort((x,y)=>n(y[1])-n(x[1])).slice(0,15).map(([g,r])=>{const o=all[g].map((z,i)=>z-r[i]);return `<tr><td>${esc(dn(g))}</td><td>${wr(r)} (${Math.round(n(r))})</td><td>${wr(o)} (${Math.round(n(o))})</td></tr>`}));
+  }
+  gezeigt=listen_.filter(x=>von.has(x.q)).sort((a,b)=>sortiert==='datum'?b.e[1].localeCompare(a.e[1])||a.p[0]-b.p[0]:a.p[0]-b.p[0]||b.e[1].localeCompare(a.e[1])).slice(0,40);
+  $('detail').innerHTML=`<h2>${esc(dn(d))}</h2><div class="namen">${namenskarten(d).map(bild).join('')}</div><p>Winrate: <b>${wr(deckGesamt(d))}</b></p>
+  <h3>${L('Varianten vergleichen','Compare variants')}</h3><select id="var"><option value="">${L('Variante wählen …','Choose variant …')}</option>${kand.map(k=>`<option value="${esc(k)}" ${k===variante?'selected':''}>${L('mit','with')} ${esc(nm(k))} (${(Q.karten[k][d].listen/ges*100).toFixed(0)} %)</option>`).join('')}</select>${v}
+  <h3>Decklists</h3><p>${['Online','City League','Offiziell'].map(q=>`<label><input type="checkbox" data-von="${q}" ${von.has(q)?'checked':''}> ${t(q)}</label> `).join('')}<select id="sort"><option value="datum">${L('Nach Datum','By date')}</option><option value="platz" ${sortiert==='platz'?'selected':''}>${L('Nach Platzierung','By placing')}</option></select></p>`
+  +tab([L('Platz','Place'),L('Spieler','Player'),L('Turnier','Event'),L('Datum','Date')],gezeigt.map((x,i)=>`<tr data-s="${i}" style="cursor:pointer"><td>${x.p[0]}</td><td><a>${esc(x.p[1])}</a></td><td>${esc(x.e[0])}</td><td>${x.e[1]}</td></tr>`))
+  +`<h3>Matchups</h3>`+tab([L('Gegner','Opponent'),'Winrate'],Object.entries(Q.decks[d].gegen).filter(([g])=>g!==d).sort((a,b)=>n(b[1])-n(a[1])).map(([g,r])=>`<tr><td>${esc(dn(g))}</td><td>${wr(r)} (${Math.round(n(r))})</td></tr>`));
+}
+const altDetail=detail;
+detail=function(){
+  if(dl){const e=Q.turniere[dl[0]];return zeig({q:['Online','City League','Offiziell'].find(q=>DATEN[q]?.turniere.some(x=>x[0]===e[0]&&x[1]===e[1])),e,p:e[3][dl[1]]})}
+  if(deck)return deckSeite();
+  altDetail();
+};
+$('detail').addEventListener('click',e=>{const z=e.target.closest('[data-s]');if(z){zeig(gezeigt[z.dataset.s]);$('dlg').scrollTop=0}});
+$('detail').addEventListener('change',e=>{const x=e.target;if(x.id==='var')variante=x.value;else if(x.id==='sort')sortiert=x.value;else if(x.dataset.von)von[x.checked?'add':'delete'](x.dataset.von);else return;deckSeite()});
+// 7: Nischen-Techs (höchstens 35 % der Listen des Decks)
+const altTools=tools;
+tools=function(){
+  altTools(); if(tool!=='tech')return;
+  const ges=Q.decks[my]?.listen||1, basis_=Q.decks[my]?.basis||Q.decks[my]?.gegen;
+  const z=Object.entries(Q.karten).map(([k,v])=>{const c=v[my],r=c?.gegen[opp],a=basis_?.[opp];if(!r||!a||c.listen/ges>.35)return null;const o=a.map((x,i)=>x-r[i]);if(n(r)<10||n(o)<10)return null;const d=(rate(r)-rate(o))*100;return{k,r,o,d,a:c.listen/ges,s:d-pm(r)>0?2:d>=3?1:d<=-3?-1:0}}).filter(Boolean).sort((a,b)=>b.d-a.d);
+  const urteil=s=>({2:L('✅ vielversprechend','✅ promising'),1:L('🟡 Tendenz positiv','🟡 leaning positive'),0:L('⚪ unklar','⚪ unclear'),'-1':L('❌ eher nicht','❌ probably not')})[s];
+  $('tools').innerHTML=$('tools').innerHTML.split('</p>')[0]+'</p>'+(z.length?tab(['Tech',L('Anteil','Share'),L('Mit','With'),L('Ohne','Without'),L('Urteil','Verdict')],z.map(x=>`<tr><td>${esc(nm(x.k))}</td><td>${pct(x.a)}</td><td>${wr(x.r)} (${Math.round(n(x.r))})</td><td>${wr(x.o)}</td><td>${urteil(x.s)}</td></tr>`)):`<p>${L('Keine Nischenkarte mit genug Matchdaten.','No niche card with enough match data.')}</p>`);
+};
+// 8: deutsche Listen
+const glatt=x=>x.toLowerCase().replace(/basis|basic/g,'').replace(/pflanzen?/,'grass').replace('feuer','fire').replace('wasser','water').replace('elektro','lightning').replace('psycho','psychic').replace('kampf','fighting').replace('finsternis','darkness').replace('metall','metal').replace('energie','energy').replace(/[^a-zäöüéß0-9]/g,'');
+function uebersetze(text){
+  const namen={},nummer={};for(const[k,b]of Object.entries(Q.bilder)){nummer[b[1]+' '+b[2]]=roh(k);namen[glatt(roh(k))]=roh(k);if(Q.de?.[k])namen[glatt(roh(Q.de[k]))]=roh(k)}
+  return text.split('\n').map(l=>{const m=l.trim().match(/^(\d+)\s+(.+?)(?:\s+([A-Z][A-Z0-9-]{1,5})\s+(\w+))?$/);if(!m)return l;return `${m[1]} ${nummer[m[3]+' '+m[4]]||namen[glatt(m[2])]||m[2]}`}).join('\n');
+}
+document.addEventListener('click',e=>{if(e.target.id==='pruefen'){$('txt').value=uebersetze($('txt').value)}},true);
+// 4 + 6: Deck-Kacheln und Seitenleisten
+const altGalerie=galerie;
+galerie=function(){
+  altGalerie();
+  if(art==='decks')document.querySelectorAll('.deck').forEach(b=>b.querySelector('.art').innerHTML=namenskarten(b.dataset.d).map(k=>`<img loading="lazy" alt="" src="${src(k)}" onerror="this.remove()">`).join(''));
+  const alle=listen()||1, top=Object.keys(Q.decks).sort((a,b)=>Q.decks[b].listen-Q.decks[a].listen).slice(0,12);
+  $('links').innerHTML=`<h3>Top-Meta</h3>`+top.map(d=>`<button data-d="${esc(d)}" style="--p:${Q.decks[d].listen/alle*100}%">${esc(dn(d))} · ${(Q.decks[d].listen/alle*100).toFixed(1)} %</button>`).join('');
+  $('rechts').innerHTML=`<h3>${L('Neueste Sieger','Latest winners')}</h3>`+Q.turniere.flatMap(e=>(e[3]||[]).filter(p=>p[0]===1).map(p=>[e,p])).sort((a,b)=>b[0][1].localeCompare(a[0][1])).slice(0,12).map(([e,p])=>`<button data-d="${esc(p[3])}"><b>${esc(dn(p[3]))}</b><br>${esc(p[1])} · ${e[1]}</button>`).join('');
+};
+document.addEventListener('click',e=>{const b=e.target.closest('.seite [data-d]');if(b){deck=b.dataset.d;karte=undefined;dl=ev=null;detail();$('dlg').showModal()}});
+const altZusammen=zusammen;
+zusammen=k=>gruppiere(altZusammen(k));
+for(const k in zwischen)delete zwischen[k];
+start();
+</script>
+<style>
+@property --ak{syntax:"<color>";inherits:true;initial-value:#ffd23f}
+body{transition:--ak .6s ease}
+#pille{position:absolute;left:0;top:0;border-radius:12px;background:var(--ak);z-index:0;transition:translate .45s cubic-bezier(.34,1.45,.5,1),width .45s cubic-bezier(.34,1.45,.5,1)}
+nav button{position:relative;z-index:1;transition:color .3s,scale .15s}nav button:active{scale:.93}
+nav button.an{background:transparent!important;color:#111!important}
+@media(prefers-reduced-motion:reduce){body,#pille{transition:none}}
+</style>
+<script>
+{const nav=document.querySelector('nav'),pille=document.createElement('span');pille.id='pille';nav.prepend(pille);
+const knoepfe=[...nav.querySelectorAll('button')];let vorher=0;
+const setzen=()=>{const b=nav.querySelector('button.an');if(!b)return;
+  pille.style.width=b.offsetWidth+'px';pille.style.height=b.offsetHeight+'px';pille.style.top=b.offsetTop+'px';pille.style.translate=b.offsetLeft+'px 0';
+  const i=knoepfe.indexOf(b);if(i===vorher)return;
+  // Inhalt schwenkt aus der passenden Richtung herein
+  if(!matchMedia('(prefers-reduced-motion:reduce)').matches)for(const id of ['galerie','trend','tools'])
+    document.getElementById(id).animate?.([{opacity:0,transform:`translateX(${i>vorher?60:-60}px)`},{opacity:1,transform:'none'}],{duration:400,easing:'ease-out'});
+  vorher=i};
+new MutationObserver(setzen).observe(nav,{subtree:true,attributes:true,childList:true,characterData:true,attributeFilter:['class']});
+addEventListener('resize',setzen);document.fonts?.ready.then(setzen);setzen()}
+</script><style>
+#bg{overflow:hidden}
+#bg::before,#bg::after{content:"";position:absolute;width:75vmax;height:75vmax;border-radius:50%;pointer-events:none;will-change:transform}
+#bg::before{left:-30vmax;top:-20vmax;background:radial-gradient(closest-side,color-mix(in srgb,var(--ak) 30%,transparent),transparent);animation:wolke1 16s ease-in-out infinite alternate}
+#bg::after{right:-30vmax;bottom:-30vmax;background:radial-gradient(closest-side,#5b6cff55,#b04ad62b 55%,transparent);animation:wolke2 21s ease-in-out infinite alternate}
+@keyframes wolke1{50%{transform:translate(35vw,20vh) scale(1.15)}to{transform:translate(10vw,45vh) scale(.9)}}
+@keyframes wolke2{50%{transform:translate(-30vw,-25vh) scale(.9)}to{transform:translate(-45vw,-5vh) scale(1.2)}}
+@media(prefers-reduced-motion:reduce){#bg::before,#bg::after{animation:none}}
+</style><script>
+// Klick neben das Fenster schließt es; auf dem Handy bleibt oben/seitlich ein Rand zum Antippen
+{const f=document.getElementById('dlg');let start=false;
+const aussen=e=>{const r=f.getBoundingClientRect();return e.target===f&&(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)};
+f.addEventListener('pointerdown',e=>start=aussen(e));
+f.addEventListener('click',e=>{if(start&&aussen(e))f.close();start=false})}
+</script>
+<style>@media(max-width:640px){dialog{width:100vw;height:auto;max-height:90dvh;margin:auto 0 0;border-radius:18px 18px 0 0}}</style></body></html>

@@ -261,6 +261,18 @@ def labs_spieler(seite, q):
             spiele += 1
     print("Labs", m[1], "Spielermatches:", spiele, "aus", len(ids), "Spielern")
 
+def labs_teilnehmer(seite, q):
+    """Teilnehmerzahl (Masters) aus der Kopfzeile von Limitless Labs."""
+    m = re.search(r"labs\.limitlesstcg\.com/(\d+)/standings", seite)
+    if not m: return
+    text = html.unescape(re.sub("<.*?>", " ", seite_laden(f"https://labs.limitlesstcg.com/{m[1]}/decks")))
+    z = re.search(r"([\d][\d.,]*)\s*players", text, re.I)
+    if z:
+        q["turniere"][-1][2] = int(re.sub(r"\D", "", z[1]))
+        print("Labs", m[1], "Teilnehmer:", q["turniere"][-1][2])
+    else:
+        print("Labs", m[1], "Teilnehmer nicht gefunden")
+
 def offizielle_turniere():
     basis = "https://limitlesstcg.com"
     grenze = time.strftime("%Y-%m-%d", time.gmtime(time.time() - OFFIZIELL_TAGE * 86400))
@@ -301,6 +313,7 @@ def offizielle_turniere():
             verarbeite(q, standings, [])
             print("Offiziell", name, len(standings), "Listen")
             try:
+                labs_teilnehmer(turnierseite, q)
                 labs_matchups(turnierseite, q)
                 labs_spieler(turnierseite, q)
             except Exception as e:
