@@ -39,6 +39,17 @@ def verarbeite(q, standings, pairings):
         rec = s.get("record") or {}
         top.append([s.get("placing"), s.get("name") or s["player"], [rec.get("wins", 0), rec.get("losses", 0), rec.get("ties", 0)], s["deck"]["name"], liste])
     q["turniere"][-1].append(top)
+    # Kennzahlen je Turnier für Trends: Deck -> [Listen,S,N,U], Karte -> Deck -> [Listen,S,N,U]
+    stat = {"d": {}, "k": {}}
+    for x in standings:
+        if not x.get("deck") or not x.get("decklist"): continue
+        deck, rec = x["deck"]["name"], x.get("record") or {}
+        werte = [1, rec.get("wins", 0), rec.get("losses", 0), rec.get("ties", 0)]
+        namen = {f"{k['name']} ({k.get('set')} {k.get('number')})" if art == "pokemon" else k["name"]
+                 for art in ("pokemon", "trainer", "energy") for k in x["decklist"].get(art) or []}
+        for ziel in [stat["d"]] + [stat["k"].setdefault(n, {}) for n in namen]:
+            ziel[deck] = [i + j for i, j in zip(ziel.get(deck, [0, 0, 0, 0]), werte)]
+    q["turniere"][-1].append(stat)
     spieler = {}
     for s in standings:
         if not s.get("deck") or not s.get("decklist"): continue
@@ -184,6 +195,72 @@ except Exception as e:
 # Offizielle Turniere (Regionals, Internationals, Worlds) von limitlesstcg.com, nur Standard, Masters
 OFFIZIELL_TAGE, OFFIZIELL_PLAETZE = 61, 16
 
+def icons(t):
+    a = [re.search(r'alt="([^"]+)"', i) for i in re.findall(r"<img[^>]*>", t) if "/pokemon/" in i]
+    return " ".join(i[1] for i in a if i).replace("-", " ").title()
+
+def labs_matchups(seite, q):
+    """Deck-Matchups eines Turniers von Limitless Labs (Anzahl und Winrate je Gegner, nur Masters)."""
+    m = re.search(r"labs\.limitlesstcg\.com/(\d+)/standings", seite)
+    if not m: return
+    basis = f"https://labs.limitlesstcg.com/{m[1]}/decks"
+    anzahl = 0
+    for slug in sorted(set(re.findall(rf'href="(?:https://labs\.limitlesstcg\.com)?/{m[1]}/decks/([\w-]+)"', seite_laden(basis)))):
+        text = seite_laden(f"{basis}/{slug}/matchups")
+        ich = icons(text.split("<table")[0]) or slug.replace("-", " ").title()
+        for zeile in re.findall(r"<tr.*?</tr>", text, re.S):
+            z = re.search(r"(\d+)\s+([\d.]+)\s*%", html.unescape(re.sub("<.*?>", " ", zeile)))
+            gegner = icons(zeile)
+            if not z or not gegner: continue
+            n, siege = int(z[1]), int(z[1]) * float(z[2]) / 100
+            d = q["decks"].setdefault(ich, {"listen": 0, "gegen": {}})
+            alt = d["gegen"].get(gegner, [0, 0, 0])
+            d["gegen"][gegner] = [round(alt[0] + siege, 2), round(alt[1] + n - siege, 2), 0]
+            anzahl += 1
+    print("Labs", m[1], "Matchups:", anzahl)
+
+LABS_SPIELER = 200  # Stichprobe pro Turnier, gleichmäßig über das ganze Feld
+
+def labs_spieler(seite, q):
+    """Karten-Winrates: Deckliste und Matches einzelner Spieler von Limitless Labs."""
+    m = re.search(r"labs\.limitlesstcg\.com/(\d+)/standings", seite)
+    if not m: return
+    basis = f"https://labs.limitlesstcg.com/{m[1]}"
+    ids = list(dict.fromkeys(re.findall(rf'/{m[1]}/player/(\d+)', seite_laden(basis + "/standings"))))
+    ids = ids[::max(1, len(ids) // LABS_SPIELER)][:LABS_SPIELER]
+    arten = {re.sub(r" \([^()]*\)$", "", k): b[0] for x in quellen.values() for k, b in x.get("bilder", {}).items()}
+    bilder, spiele = q.setdefault("bilder", {}), 0
+    for pid in ids:
+        try:
+            matches = seite_laden(f"{basis}/player/{pid}")
+            liste = seite_laden(f"{basis}/player/{pid}/decklist")
+        except Exception as e:
+            print("Spieler übersprungen:", pid, e)
+            continue
+        deck = icons(matches.split("<table")[0])
+        karten = set()
+        for c in re.finditer(r'<a[^>]*href="[^"]*/cards/([A-Z0-9-]+)/(\w+)"[^>]*>(.*?)</a>', liste, re.S):
+            namen = [html.unescape(x) for x in re.findall(r'alt="([^"]*)"', c[3]) if not x.isdigit()]
+            if not namen: continue
+            name = namen[0]
+            art = arten.get(name) or ("energy" if name.endswith("Energy") else "pokemon")
+            key = f"{name} ({c[1]} {c[2]})" if art == "pokemon" else name
+            bilder.setdefault(key, [art, c[1], c[2]])
+            karten.add(key)
+        if not deck or not karten: continue
+        d = q["decks"].setdefault(deck, {"listen": 0, "gegen": {}})
+        for zeile in re.findall(r"<tr.*?</tr>", matches, re.S):
+            erg = re.search(r">\s*(Win|Loss|Tie)\s*<", zeile)
+            gegner = icons(zeile)
+            if not erg or not gegner: continue
+            i = {"Win": 0, "Loss": 1, "Tie": 2}[erg[1]]
+            add(d.setdefault("basis", {}), gegner, i)
+            for key in karten:
+                k = q["karten"].setdefault(key, {}).setdefault(deck, {"listen": 0, "kopien": 0, "gegen": {}})
+                add(k["gegen"], gegner, i)
+            spiele += 1
+    print("Labs", m[1], "Spielermatches:", spiele, "aus", len(ids), "Spielern")
+
 def offizielle_turniere():
     basis = "https://limitlesstcg.com"
     grenze = time.strftime("%Y-%m-%d", time.gmtime(time.time() - OFFIZIELL_TAGE * 86400))
@@ -205,7 +282,8 @@ def offizielle_turniere():
     for tid, tag, name in gefunden:
         try:
             standings = []
-            for zeile in re.findall(r"<tr.*?</tr>", seite_laden(f"{basis}/tournaments/{tid}"), re.S):
+            turnierseite = seite_laden(f"{basis}/tournaments/{tid}")
+            for zeile in re.findall(r"<tr.*?</tr>", turnierseite, re.S):
                 liste = re.search(r"/decks/list/(\d+)", zeile)
                 platz = re.search(r"<td[^>]*>\s*(\d+)", zeile)
                 if not liste or not platz or int(platz[1]) > OFFIZIELL_PLAETZE: continue
@@ -222,6 +300,11 @@ def offizielle_turniere():
             q["turniere"].append([name, tag, len(standings)])
             verarbeite(q, standings, [])
             print("Offiziell", name, len(standings), "Listen")
+            try:
+                labs_matchups(turnierseite, q)
+                labs_spieler(turnierseite, q)
+            except Exception as e:
+                print("Labs fehlt:", name, e)
         except Exception as e:
             print("Übersprungen:", tid, e)
 
