@@ -9,7 +9,7 @@ permissions:
   pages: write
   id-token: write
 concurrency:
-  group: pages
+  group: pages-${{ github.event_name }}
 jobs:
   deploy:
     runs-on: ubuntu-latest
@@ -27,14 +27,12 @@ jobs:
           restore-keys: daten-
       - name: Daten
         run: |
-          STAND=$(cat sammeln.py offiziell/*.json 2>/dev/null | sha1sum)
-          if [ "${{ github.event_name }}" = "push" ] && [ -f cache/daten.js ] && [ "$STAND" = "$(cat cache/stand.txt)" ]; then
+          if [ "${{ github.event_name }}" = "push" ] && [ -f cache/daten.js ]; then
             cp cache/daten.js .
           else
             rm -f cache/dex_en_sets.json cache/dex*cards*
-            python -u sammeln.py 40 50
+            python -u sammeln.py 150 50
             cp daten.js cache/
-            echo "$STAND" > cache/stand.txt
           fi
       - uses: actions/cache/save@v4
         if: always()
