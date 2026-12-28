@@ -60,6 +60,10 @@ def verarbeite(q, standings, pairings, plaetze=16):
         elif any(k["name"] == "Crushing Hammer" for k in l.get("trainer") or []): name = "Dragapult Hammer"
         else: name = "Dragapult"
         x["deck"] = {**d, "name": name}
+    for x in standings:  # Honchkrow-Listen (auch aus "Other") zusammenlegen
+        d, l = x.get("deck"), x.get("decklist")
+        if d and l and any("Honchkrow" in k["name"] for k in l.get("pokemon") or []):
+            x["deck"] = {**d, "name": "Team Rocket Honchkrow"}
     for x in standings:  # Riffex nach Partner trennen
         d, l = x.get("deck"), x.get("decklist")
         if d and l and "Toxtricity" in d["name"]:

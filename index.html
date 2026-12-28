@@ -111,14 +111,28 @@ if(window.JPKARTEN&&typeof DATEN!=='undefined'){const J=DATEN['City League JP']?
   J.bilder={...J.bilder,...JPKARTEN.bilder};J.img={...J.img,...JPKARTEN.img}}
 </script>
 <script>
-if(typeof DATEN!=='undefined')for(const[q,D]of Object.entries(DATEN)){
-  if(q==='Online'||q==='Vor Ort')continue;
-  const f=d=>d.replace(/(\S+) Mega\b( [XYZ](?![\w']))?/g,(m,a,z)=>'Mega '+a+(z||''));
-  const um=o=>Object.fromEntries(Object.entries(o||{}).map(([d,v])=>[f(d),v]));
-  D.decks=um(D.decks);for(const k in D.karten)D.karten[k]=um(D.karten[k]);
-  for(const x of Object.values(D.decks)){x.gegen=um(x.gegen);if(x.basis)x.basis=um(x.basis)}
-  for(const v of Object.values(D.karten))for(const x of Object.values(v))x.gegen=um(x.gegen);
-  for(const e of D.turniere||[]){for(const p of e[3]||[])p[3]=f(p[3]);if(e[4]){e[4].d=um(e[4].d);for(const k in e[4].k)e[4].k[k]=um(e[4].k[k])}}
+if(typeof DATEN!=='undefined'){
+  const mega=new Set();for(const D of Object.values(DATEN))for(const k in D.bilder||{}){const m=k.match(/^Mega (.+?) ex\b/i);if(m)mega.add(m[1])}
+  const arten=[...mega].sort((a,b)=>b.length-a.length);
+  const canon=d=>{
+    if(/meganium|hydrapple/i.test(d))return'Ogerpon Meganium';
+    if(/honchkrow/i.test(d))return'Team Rocket Honchkrow';
+    if(/kangaskhan/i.test(d)){if(/dusknoir/i.test(d))return'Dusknoir Talonflame';if(/ho-? ?oh/i.test(d))return'Mega Rayquaza';if(/ogerpon|meowth/i.test(d))return'Basic Box'}
+    if(!/\bmega\b/i.test(d))return d;
+    let x=d.replace(/\bmega\b ?/gi,'').trim();const platz=[];
+    for(const a of arten)x=x.replace(new RegExp('(^| )'+a.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+'(?= |$)','i'),(m,v)=>{platz.push('Mega '+a);return v+'§'+(platz.length-1)});
+    return x.replace(/§(\d+)/g,(m,i)=>platz[i]);
+  };
+  const plus_=(a,b)=>a?a.map((v,i)=>v+b[i]):[...b];
+  const gg=o=>{const z={};for(const[g,v]of Object.entries(o||{})){const c=canon(g);z[c]=plus_(z[c],v)}return z};
+  const um=o=>{const z={};for(const[d,v]of Object.entries(o||{})){const c=canon(d),y=z[c]??={listen:0,kopien:0,gegen:{}};
+    y.listen+=v.listen;y.kopien+=v.kopien||0;for(const f of['gegen','basis'])if(v[f]){const n=gg(v[f]);y[f]??={};for(const g in n)y[f][g]=plus_(y[f][g],n[g])}}return z};
+  for(const D of Object.values(DATEN)){
+    D.decks=um(D.decks);for(const d of Object.values(D.decks))delete d.kopien;
+    for(const k in D.karten)D.karten[k]=um(D.karten[k]);
+    for(const e of D.turniere||[]){for(const p of e[3]||[])p[3]=canon(p[3]);
+      if(e[4]){e[4].d=gg(e[4].d);for(const k in e[4].k)e[4].k[k]=gg(e[4].k[k])}}
+  }
 }
 // Alle Drucke mit gleichem Namen (auch japanische) zu einer Karte zusammenführen; nicht japanisch hat Vorrang
 if(typeof DATEN!=='undefined'){
@@ -252,7 +266,7 @@ function trends(){
   const zelle=(a,b)=>a===null?'–':`${a.toFixed(1)} %${b===null?'':` <b class="${a>=b?'gut':'schlecht'}">${a>=b?'▲':'▼'}${Math.abs(a-b).toFixed(1)}</b>`}`;
   let z=[];
   if(tAb==='decks') z=Object.entries(neu.D).filter(([d,v])=>v[0]>=5&&(!tDeck||d===tDeck)).map(([d,v])=>{const o=alt.D[d];return [dn(d),'',v[0]/neu.alle*100,(o?.[0]||0)/(alt.alle||1)*100,quote(v),quote(o)]});
-  else z=Object.entries(neu.K).map(([s,v])=>{const [k,d]=s.split('|'),N=neu.D[d][0],O=alt.D[d]?.[0],o=alt.K[s];return (!tDeck||d===tDeck)&&N>=10&&O>=10&&v[0]>=3&&v[0]/N<=.35?[nm(k),dn(d),v[0]/N*100,(o?.[0]||0)/O*100,quote(v),quote(o),k]:null}).filter(Boolean);
+  else z=Object.entries(neu.K).map(([s,v])=>{const [k,d]=s.split('|'),N=neu.D[d][0],O=alt.D[d]?.[0],o=alt.K[s];return (!tDeck||d===tDeck)&&N>=10&&O>=10&&v[0]>=3&&v[0]/N<=.45?[nm(k),dn(d),v[0]/N*100,(o?.[0]||0)/O*100,quote(v),quote(o),k]:null}).filter(Boolean);
   // nur Aufsteiger: Playrate oder Winrate gestiegen
   z=z.filter(x=>alt.alle&&(x[2]>x[3]||(x[4]!==null&&x[5]!==null&&x[4]>x[5]))).sort((a,b)=>(b[2]-b[3])-(a[2]-a[3])).slice(0,30);
   const decks=Object.keys(neu.D).sort((a,b)=>neu.D[b][0]-neu.D[a][0]);
@@ -269,7 +283,7 @@ const rate=r=>(r[0]+r[2]/3)/n(r);
 const rein=k=>k.replace(/ \([^()]*\)$/,'');
 const lesen=()=>{try{return JSON.parse(localStorage.getItem('tagebuch'))||[]}catch(e){return[]}};
 const schreiben=x=>{try{localStorage.setItem('tagebuch',JSON.stringify(x))}catch(e){}};
-const namen=()=>[['feld','🎯 '+L('Feld-Rechner','Field calculator')],['tech','🔍 '+L('Tech-Finder','Tech finder')],['check','📋 '+L('Meine Liste','My list')],['odds','🎲 '+L('Konsistenz','Consistency')],['log','📓 '+L('Testtagebuch','Test log')],['bauen','🧩 '+L('Bau mir mein Deck','Build my deck')]];
+const namen=()=>[['feld','🎯 '+L('Feld-Rechner','Field calculator')],['tech','🔍 '+L('Tech-Finder','Tech finder')],['check','📋 '+L('Vergleiche meine Liste','Compare my list')],['odds','🎲 '+L('Konsistenz','Consistency')],['log','📓 '+L('Testtagebuch','Test log')],['bauen','🧩 '+L('Bau mir mein Deck','Build my deck')]];
 function tools(){
   const decks=Object.keys(Q.decks).sort((a,b)=>Q.decks[b].listen-Q.decks[a].listen);
   if(!Q.decks[my])my=decks[0]||'';
@@ -423,7 +437,7 @@ let gruppe={};
 // 2: Varianten eines Decks zusammenfassen (kürzester enthaltener Deckname ist der Haupttyp)
 function gruppiere(A){
   const namen=Object.keys(A.decks).sort((a,b)=>worte(a).length-worte(b).length||A.decks[b].listen-A.decks[a].listen);
-  const g=d=>gruppe[d]??=namen.find(x=>x!==d&&worte(x).length<worte(d).length&&!/toxtricity|dragapult/i.test(d)&&(!(/excadrill/i.test(d)&&/metagross/i.test(d))||(/excadrill/i.test(x)&&/metagross/i.test(x)))&&worte(x).every(w=>worte(d).includes(w)))||d;
+  const g=d=>gruppe[d]??=namen.find(x=>x!==d&&worte(x).length<worte(d).length&&!/toxtricity|dragapult|talonflame/i.test(d)&&(!(/excadrill/i.test(d)&&/metagross/i.test(d))||(/excadrill/i.test(x)&&/metagross/i.test(x)))&&worte(x).every(w=>worte(d).includes(w)))||d;
   gruppe={};namen.forEach(g);
   const add3=(a={},b={},f)=>{const z={...a};for(const[k,v]of Object.entries(b)){const n_=f?f(k):k;z[n_]=z[n_]?z[n_].map((x,i)=>x+v[i]):v}return z};
   const um=(o)=>{const z={};for(const[d,v]of Object.entries(o)){const x=g(d),a=z[x]||{listen:0,kopien:0};
@@ -484,7 +498,7 @@ tools=function(){
   altTools(); if(tool!=='tech')return;
   const eigene=alleListen().filter(x=>(gruppe[x.p[3]]||x.p[3])===my), anteil=k=>eigene.length?eigene.filter(x=>x.p[4].some(c=>roh(c[1])===roh(k))).length/eigene.length:0;
   const ges=Q.decks[my]?.listen||1, basis_=Q.decks[my]?.basis||Q.decks[my]?.gegen;
-  const z=Object.entries(Q.karten).map(([k,v])=>{const c=v[my],r=c?.gegen[opp],a=basis_?.[opp];if(!r||!a||c.listen/ges>.35||anteil(k)>.35)return null;const o=a.map((x,i)=>x-r[i]);if(n(r)<10||n(o)<10)return null;const d=(rate(r)-rate(o))*100;return{k,r,o,d,a:c.listen/ges,s:d-pm(r)>0?2:d>=3?1:d<=-3?-1:0}}).filter(Boolean).sort((a,b)=>b.d-a.d);
+  const z=Object.entries(Q.karten).map(([k,v])=>{const c=v[my],r=c?.gegen[opp],a=basis_?.[opp];if(!r||!a||c.listen/ges>.45||anteil(k)>.45)return null;const o=a.map((x,i)=>x-r[i]);if(n(r)<10||n(o)<10)return null;const d=(rate(r)-rate(o))*100;return{k,r,o,d,a:c.listen/ges,s:d-pm(r)>0?2:d>=3?1:d<=-3?-1:0}}).filter(Boolean).sort((a,b)=>b.d-a.d);
   const urteil=s=>({2:L('✅ vielversprechend','✅ promising'),1:L('🟡 Tendenz positiv','🟡 leaning positive'),0:L('⚪ unklar','⚪ unclear'),'-1':L('❌ eher nicht','❌ probably not')})[s];
   $('tools').innerHTML=$('tools').innerHTML.split('</p>')[0]+'</p>'+(z.length?tab(['Tech',L('Anteil','Share'),L('Mit','With'),L('Ohne','Without'),L('Urteil','Verdict')],z.map(x=>`<tr><td>${esc(nm(x.k))}</td><td>${pct(x.a)}</td><td>${wr(x.r)} (${Math.round(n(x.r))})</td><td>${wr(x.o)}</td><td>${urteil(x.s)}</td></tr>`)):`<p>${L('Keine Nischenkarte mit genug Matchdaten.','No niche card with enough match data.')}</p>`);
 };
@@ -1011,5 +1025,66 @@ det.addEventListener('click',e=>{const td=e.target.closest('td[data-t_]');if(!td
   if(!text||!bild_)return;
   const spalte=document.createElement('div');spalte.className='kspalte';bild_.before(spalte);spalte.append(bild_);
   spalte.insertAdjacentHTML('beforeend',`<div class="uebers">${esc(text)}<small>${L('Inoffizielle Übersetzung von Limitless TCG','Unofficial translation by Limitless TCG')}</small></div>`);
+};}
+</script><style>
+/* Nur Links sind klickbar und sehen auch so aus */
+tr[data-s],tr[data-p],tr[data-t],tr[data-tl],tr[data-l],tr[data-k]{cursor:default!important}
+td a{display:inline-block;padding:4px 10px;margin:-2px 0;border:1px solid color-mix(in srgb,var(--ak) 55%,transparent);border-radius:8px;background:color-mix(in srgb,var(--ak) 14%,transparent);text-decoration:none;cursor:pointer}
+td a:hover{background:var(--ak);color:#111}tr.hier td{background:color-mix(in srgb,var(--ak) 30%,transparent)}
+#sprache::before{content:"🌐 "}#sprache span{padding:2px 8px;border-radius:99px;opacity:.55}#sprache span.an{background:var(--ak);color:#111;opacity:1}
+.dsuche{display:block;width:100%;max-width:280px;flex:none!important;margin:0 0 4px}
+.zusatz{margin-top:16px}.zusatz label{display:flex;justify-content:space-between;align-items:center;gap:10px;margin:6px 0;max-width:420px}.zusatz input{width:80px;flex:none;min-width:0}
+@media(max-width:640px){
+ input,select,textarea{font-size:16px!important}button{min-height:40px}td a{padding:6px 8px}
+ .roll{-webkit-overflow-scrolling:touch}table{font-size:12.5px}td,th{padding:6px 3px!important}td small{font-size:11px}
+ #menu{max-width:calc(100vw - 16px)}.dsuche{max-width:none}#sprache{font-size:12px}
+}
+</style>
+<script>
+{const g=i=>document.getElementById(i);
+// Sprache: beide zeigen, die aktive markieren; Reiternamen mitübersetzen
+const zeigeSprache=()=>{g('sprache').innerHTML=['de','en'].map(x=>`<span class="${sp===x?'an':''}">${x.toUpperCase()}</span>`).join('');
+  const f=document.querySelector('[data-a="finden"]');if(f)f.textContent='🔎 '+L('Listen finden','Find Lists')};
+const altS=sprache;sprache=function(){altS();zeigeSprache()};zeigeSprache();
+// Klickbare Stellen kennzeichnen, Zeilen selbst sind keine Knöpfe
+for(const id of['detail','trend','bau','tools']){const w=g(id);
+  new MutationObserver(()=>{w.querySelectorAll('tr[data-k]>td:first-child, tr[data-s]>td:nth-child(2)').forEach(td=>{if(!td.querySelector('a'))td.innerHTML=`<a>${td.innerHTML}</a>`});
+    if(id==='trend')w.querySelectorAll('tr:not([data-k])>td:first-child').forEach(td=>{if(!td.querySelector('a'))td.innerHTML=`<a>${td.innerHTML}</a>`});
+    if(id==='bau')w.querySelectorAll('tr[data-t]>td:nth-child(4)').forEach(td=>{if(!td.querySelector('a'))td.innerHTML=`<a>${td.innerHTML} ›</a>`});
+    w.querySelectorAll('select').forEach(suchfeld)}).observe(w,{childList:true,subtree:true})}
+window.addEventListener('click',e=>{const tr=e.target.closest('tr[data-s],tr[data-p],tr[data-t],tr[data-tl],tr[data-l],tr[data-k]');if(tr&&!e.target.closest('a,td[data-t_]'))e.stopPropagation()},true);
+// Zum Turnier springen und den Platz markieren
+const markierePlatz=name=>setTimeout(()=>{const z=[...g('detail').querySelectorAll('tr[data-p]')].find(z=>z.cells[1].textContent.trim()===name);if(z){z.classList.add('hier');z.scrollIntoView?.({block:'center'})}},30);
+window.addEventListener('click',e=>{const td=e.target.closest('#detail td[data-t_]');if(!td)return;const n_=td.parentNode.querySelector('td a')?.textContent.trim();if(n_)markierePlatz(n_)},true);
+g('bau').addEventListener('click',e=>{const td=e.target.closest('tr[data-t]>td:nth-child(4)');if(!td)return;e.stopPropagation();
+  const z=td.parentNode, name=td.textContent.replace(/ ›$/,''), datum=z.cells[4].textContent;
+  for(const q of['Online','City League','Offiziell']){const i=(DATEN[qn(q)]?.turniere||[]).findIndex(x=>x[0]===name&&x[1]===datum);
+    if(i>=0){tArt=q;tNr=i;deck=null;dl=ev=null;standings();g('dlg').showModal();markierePlatz(z.cells[1].textContent.trim());return}}},true);
+// Suchfeld vor langen Auswahllisten
+function suchfeld(sel){
+  if(sel.dataset.suche||sel.options.length<9)return;sel.dataset.suche=1;
+  const alle=[...sel.options], f=document.createElement('input');f.className='dsuche';f.placeholder='🔍 '+L('Deck suchen …','Search …');
+  f.oninput=()=>{const x=f.value.toLowerCase(),wert=sel.value;sel.replaceChildren(...alle.filter(o=>!o.value||o.value===wert||o.textContent.toLowerCase().includes(x)));sel.value=wert;
+    const treffer=[...sel.options].filter(o=>o.value&&o.textContent.toLowerCase().includes(x));
+    if(x&&treffer.length===1&&treffer[0].value!==wert){sel.value=treffer[0].value;sel.dispatchEvent(new Event('change',{bubbles:true}))}};
+  f.onchange=e=>e.stopPropagation();
+  f.onkeydown=e=>{if(e.key!=='Enter')return;const t_=[...sel.options].find(o=>o.value&&o.textContent.toLowerCase().includes(f.value.toLowerCase()));if(t_){sel.value=t_.value;sel.dispatchEvent(new Event('change',{bubbles:true}))}};
+  sel.before(f);
+}
+// Konsistenz: Starter und Kartensuche
+const w_={gut:4,schlecht:4,ziel:1,item:4,supp:3};
+const altT=tools;tools=function(){
+  altT();if(tool!=='odds')return;
+  const box=document.createElement('div');box.className='zusatz';g('tools').append(box);
+  const feld=(k,text)=>`<label>${text}<input type="number" min="0" max="60" data-w_="${k}" value="${w_[k]}"></label>`;
+  box.innerHTML=`<h3>${L('Starter','Starters')}</h3>${feld('gut',L('Gute Starter (Karten)','Good starters (cards)'))}${feld('schlecht',L('Schlechte Starter (Karten)','Bad starters (cards)'))}<div id="start_erg"></div>
+   <h3>${L('Eine bestimmte Karte finden','Finding a specific card')}</h3>${feld('ziel',L('Die Karte selbst (Kopien)','The card itself (copies)'))}${feld('item',L('Items, die sie suchen','Items that search it'))}${feld('supp',L('Supporter, die sie suchen','Supporters that search it'))}<div id="such_erg"></div>`;
+  const rechne=()=>{const b=Math.max(1,basis), p=chance(b,7)||1;
+    const zeilen=(a)=>tab(['',''],a.map(([x,y])=>`<tr><td>${x}</td><td>${(y*100).toFixed(1)} %</td></tr>`));
+    g('start_erg').innerHTML=zeilen([[L('Guter Starter auf der Hand','Good starter in hand'),chance(Math.min(w_.gut,b),7)/p],[L('Gezwungen, mit schlechtem zu starten','Forced to start a bad one'),Math.max(0,(chance(b,7)-chance(Math.max(0,b-w_.schlecht),7))/p)]]);
+    g('such_erg').innerHTML=zeilen([[L('Going first, 1. Zug (ohne Supporter)','Going first, turn 1 (no Supporter)'),chance(w_.ziel+w_.item,8)],[L('Going second, erster eigener Zug (mit Supporter)','Going second, your first turn (with Supporter)'),chance(w_.ziel+w_.item+w_.supp,8)]])
+     +`<p><small>${L('8 Karten gesehen. Ohne Preiskarten, Mulligan-Nachziehen und Suchketten.','8 cards seen. Ignores prizes, mulligan draws and search chains.')}</small></p>`};
+  box.querySelectorAll('input').forEach(x=>{x.oninput=()=>{w_[x.dataset.w_]=Math.max(0,+x.value||0);rechne()};x.onchange=e=>e.stopPropagation()});
+  rechne();
 };}
 </script></body></html>
