@@ -103,7 +103,7 @@ td,th{padding:7px 4px;font-size:13px}td small{display:block}
 </main>
 <script>window.onerror=m=>{document.getElementById("info").textContent="Fehler: "+m}</script>
 <script src="daten.js"></script><script src="jp.js"></script><script>
-window.AUS=new Set(['M6']);
+window.AUS=new Set(['M6','MG']);
 if(window.JPKARTEN)for(const[k,b]of Object.entries(JPKARTEN.bilder))if(AUS.has(b[1])){delete JPKARTEN.bilder[k];delete JPKARTEN.img[k]}
 if(typeof DATEN!=='undefined')for(const D of Object.values(DATEN))for(const[k,b]of Object.entries(D.bilder||{}))
   if(AUS.has(b[1])&&!Object.keys(D.karten?.[k]||{}).length){delete D.karten[k];delete D.bilder[k];delete D.img?.[k]}
@@ -115,6 +115,12 @@ if(typeof DATEN!=='undefined'){
   const mega=new Set();for(const D of Object.values(DATEN))for(const k in D.bilder||{}){const m=k.match(/^Mega (.+?) ex\b/i);if(m)mega.add(m[1])}
   const arten=[...mega].sort((a,b)=>b.length-a.length);
   const canon=d=>{
+    if(/^n$/i.test(d))return"N's Zoroark";
+    if(/ogerpon/i.test(d)&&/meowth/i.test(d)&&!/meganium|venusaur|hydrapple|dragapult/i.test(d))return'Basic Box';
+    if(/dragapult/i.test(d))d=d.replace(/ ?\bmeowth\b/i,'').replace(/\bmega (?=froslass)/i,'').replace(/dudunsparce( ex\b)?/i,'Dudunsparce ex');
+    return canon0(d).replace(/(?<!Mega )\b(Kangaskhan|Absol|Sharpedo|Audino)\b/gi,'Mega $1');
+  };
+  const canon0=d=>{
     if(/meganium|hydrapple/i.test(d))return'Ogerpon Meganium';
     if(/honchkrow/i.test(d))return'Team Rocket Honchkrow';
     if(/kangaskhan/i.test(d)){if(/dusknoir/i.test(d))return'Dusknoir Talonflame';if(/ho-? ?oh/i.test(d))return'Mega Rayquaza';if(/ogerpon|meowth/i.test(d))return'Basic Box'}
@@ -146,7 +152,10 @@ if(typeof DATEN!=='undefined'){
   for(const D of alle)for(const[k,b]of Object.entries(D.bilder||{})){const e=jpNr[(b[1]+' '+(+b[2])).toLowerCase()]||(da.has(rn(k))?null:jpName[glatt_(rn(k))]);if(e){info[k]=e;art_[k]??=b[0]}}
   const intl={},aus_={};
   for(const D of alle)for(const[k,b]of Object.entries(D.bilder||{})){if(AUS.has(b[1]))aus_[k]=1;else if(!jpSets.has(b[1])&&!jp(D,k))intl[rn(k)]??=k}
-  const K0=k=>info[k]&&!da.has(info[k].n)?info[k].n:art_[k]==='pokemon'&&!/ ex$/i.test(rn(k))?k:rn(k);
+  const K0=k=>info[k]&&!da.has(info[k].n)?info[k].n:gleich_[k]?setKey(gleich_[k]):art_[k]==='pokemon'?setKey(k):rn(k);
+  const gleich_=Object.assign({},...alle.map(D=>D.gleich||{}));
+  // ex-Karten: eine Karte je Name und Set; andere Pokémon bleiben einzeln, außer sie sind nachweislich gleich
+  const setKey=k=>{const m=k.match(/^(.* ex) \((\S+) \S+\)$/i);return m?m[1]+' ('+m[2]+')':k};
   const K=k=>aus_[k]&&intl[rn(k)]?K0(intl[rn(k)]):K0(k);
   const plus_=(a,b)=>a?a.map((x,i)=>x+b[i]):[...b];
   const gg=(z={},o={})=>{for(const[g,r]of Object.entries(o))z[g]=plus_(z[g],r);return z};
@@ -283,7 +292,7 @@ const rate=r=>(r[0]+r[2]/3)/n(r);
 const rein=k=>k.replace(/ \([^()]*\)$/,'');
 const lesen=()=>{try{return JSON.parse(localStorage.getItem('tagebuch'))||[]}catch(e){return[]}};
 const schreiben=x=>{try{localStorage.setItem('tagebuch',JSON.stringify(x))}catch(e){}};
-const namen=()=>[['feld','🎯 '+L('Feld-Rechner','Field calculator')],['tech','🔍 '+L('Tech-Finder','Tech finder')],['check','📋 '+L('Vergleiche meine Liste','Compare my list')],['odds','🎲 '+L('Konsistenz','Consistency')],['log','📓 '+L('Testtagebuch','Test log')],['bauen','🧩 '+L('Bau mir mein Deck','Build my deck')]];
+const namen=()=>[['feld','🎯 '+L('Feld-Rechner','Field calculator')],['tech','🔍 '+L('Tech-Finder','Tech finder')],['check','📋 '+L('Vergleiche meine Liste','Compare my list')],['odds','🎲 '+L('Konsistenz','Consistency')],['log','📓 '+L('Testtagebuch','Test log')],['bauen','🧩 '+L('Bau mir mein Deck','Build my deck')],['gegner','🕵️ '+L('Gegner-Erkennung','Opponent finder')],['swiss','🧮 '+L('Swiss-Rechner','Swiss calculator')],['matrix','🟩 '+L('Matchup-Matrix','Matchup matrix')]];
 function tools(){
   const decks=Object.keys(Q.decks).sort((a,b)=>Q.decks[b].listen-Q.decks[a].listen);
   if(!Q.decks[my])my=decks[0]||'';
@@ -464,7 +473,7 @@ function zeig({q,e,p}){
 }
 let gezeigt=[];
 function deckSeite(){
-  const d=deck, listen_=alleListen().filter(x=>(gruppe[x.p[3]]||x.p[3])===d), ges=Q.decks[d].listen||1;
+  const d=deck, listen_=alleListen().filter(x=>deckVon(x.p[3])===d), ges=Q.decks[d].listen||1;
   // 3: Varianten nach prägender Karte
   const kand=Object.entries(Q.karten).filter(([k,v])=>v[d]&&v[d].listen/ges>=.05&&v[d].listen/ges<=.85).sort((a,b)=>b[1][d].listen-a[1][d].listen).slice(0,25).map(x=>x[0]);
   if(!kand.includes(variante))variante='';
@@ -496,7 +505,7 @@ $('detail').addEventListener('change',e=>{const x=e.target;if(x.id==='var')varia
 const altTools=tools;
 tools=function(){
   altTools(); if(tool!=='tech')return;
-  const eigene=alleListen().filter(x=>(gruppe[x.p[3]]||x.p[3])===my), anteil=k=>eigene.length?eigene.filter(x=>x.p[4].some(c=>roh(c[1])===roh(k))).length/eigene.length:0;
+  const eigene=alleListen().filter(x=>deckVon(x.p[3])===my), anteil=k=>eigene.length?eigene.filter(x=>x.p[4].some(c=>roh(c[1])===roh(k))).length/eigene.length:0;
   const ges=Q.decks[my]?.listen||1, basis_=Q.decks[my]?.basis||Q.decks[my]?.gegen;
   const z=Object.entries(Q.karten).map(([k,v])=>{const c=v[my],r=c?.gegen[opp],a=basis_?.[opp];if(!r||!a||c.listen/ges>.45||anteil(k)>.45)return null;const o=a.map((x,i)=>x-r[i]);if(n(r)<10||n(o)<10)return null;const d=(rate(r)-rate(o))*100;return{k,r,o,d,a:c.listen/ges,s:d-pm(r)>0?2:d>=3?1:d<=-3?-1:0}}).filter(Boolean).sort((a,b)=>b.d-a.d);
   const urteil=s=>({2:L('✅ vielversprechend','✅ promising'),1:L('🟡 Tendenz positiv','🟡 leaning positive'),0:L('⚪ unklar','⚪ unclear'),'-1':L('❌ eher nicht','❌ probably not')})[s];
@@ -584,7 +593,7 @@ let basisSet=null;
 function waehle(d,karten,anzahl){ // karten: [Schlüssel, Kopien]
   basisSet??=basics();
   const nach=karten.sort((a,b)=>b[1]-a[1]);
-  let t_=worte(d).map(w=>nach.find(([k])=>{const r_=roh(k).toLowerCase();return r_.includes(w.replace('-z',' z'))&&(w.endsWith('-z')||!r_.includes(w+' z'))})?.[0]).filter(Boolean);
+  let t_=worte(d).filter(w=>w.length>1).map(w=>nach.find(([k])=>{const r_=roh(k).toLowerCase();return r_.includes(w.replace('-z',' z'))&&(w.endsWith('-z')||!r_.includes(w+' z'))})?.[0]).filter(Boolean);
   if(!t_.length){const evo=nach.filter(([k])=>!basisSet.has(roh(k)));t_=(evo.length?evo:nach).map(x=>x[0])}
   const namen=new Set();return t_.filter(k=>!namen.has(roh(k))&&namen.add(roh(k))).slice(0,anzahl);
 }
@@ -800,7 +809,7 @@ document.addEventListener('click',e=>{const th=e.target.closest('th[data-sort]')
 // Karte + Deck: Listen mit diesem Tech ansehen und vergleichen
 {const detailEl=document.getElementById('detail'), vorher=detail;let treffer=[];
 function techListen(k,d){
-  const alle=alleListen().filter(x=>(gruppe[x.p[3]]||x.p[3])===d), hat=x=>x.p[4].some(c=>roh(c[1])===roh(k)), A=alle.filter(hat), B=alle.filter(x=>!hat(x));
+  const alle=alleListen().filter(x=>deckVon(x.p[3])===d), hat=x=>x.p[4].some(c=>roh(c[1])===roh(k)), A=alle.filter(hat), B=alle.filter(x=>!hat(x));
   const schnitt=l=>{const m={};for(const x of l)for(const[c,n_]of x.p[4])m[roh(n_)]=(m[roh(n_)]||0)+c/l.length;return m}, a=schnitt(A), b=schnitt(B);
   treffer=A.sort((x,y)=>x.p[0]-y.p[0]||y.e[1].localeCompare(x.e[1])).slice(0,40);
   const diff=A.length&&B.length?Object.keys({...a,...b}).map(n_=>[n_,a[n_]||0,b[n_]||0]).filter(x=>Math.abs(x[1]-x[2])>=.5).sort((x,y)=>Math.abs(y[1]-y[2])-Math.abs(x[1]-x[2])).slice(0,12):[];
@@ -861,10 +870,11 @@ dn=function(d){
   return d;
 };
 // Feste Bilder für Sonderfälle
-const fest=[[/basic box/i,[/ogerpon.* ex/i,/lillie.s clefairy ex/i]],[/sharpedo/i,[/sharpedo ex/i]],[/^other$|^andere$/i,[/^pok. doll|^substitute/i]]];
+const fest=[[/dragapult dudunsparce/i,[/^dragapult ex/i,/^dudunsparce ex/i]],[/basic box/i,[/ogerpon.* ex/i,/lillie.s clefairy ex/i]],[/sharpedo/i,[/sharpedo ex/i]],[/^other$|^andere$/i,[/^pok. doll|^substitute/i]]];
 const altK=namenskarten;namenskarten=function(d){
   const f=fest.find(x=>x[0].test(d));if(!f)return altK(d);
-  const k=f[1].map(r=>Object.keys(Q.bilder).find(k=>r.test(roh(k)))).filter(Boolean);
+  const oft=k=>Object.values(Q.karten[k]||{}).reduce((a,x)=>a+x.listen,0);
+  const k=f[1].map(r=>Object.keys(Q.bilder).filter(k=>r.test(roh(k))).sort((a,b)=>oft(b)-oft(a))[0]).filter(Boolean);
   return f[0].test('sharpedo')&&/toxtricity/i.test(d)?altK(d):k.length?k:altK(d);
 };
 // Fenster-Stapel
@@ -1087,4 +1097,133 @@ const altT=tools;tools=function(){
   box.querySelectorAll('input').forEach(x=>{x.oninput=()=>{w_[x.dataset.w_]=Math.max(0,+x.value||0);rechne()};x.onchange=e=>e.stopPropagation()});
   rechne();
 };}
+</script><style>#flach{border:2px solid var(--ak);font-weight:600}#flach.an{background:var(--ak);color:#111}</style>
+<script>
+// Ein Klick: alle Varianten zum Hauptdeck zusammenfassen
+let flach=false;try{flach=localStorage.getItem('flach')==='1'}catch(e){}
+const haupt=[[/dragapult/i,'Dragapult'],[/darkrai/i,'Mega Darkrai'],[/lucario.*\bz\b/i,'Mega Lucario Z'],[/lucario/i,'Mega Lucario'],[/grimmsnarl/i,"Marnie's Grimmsnarl"],[/sharpedo/i,'Mega Sharpedo'],[/metagross/i,'Metagross'],[/zoroark/i,"N's Zoroark"],[/absol z/i,'Mega Absol Z'],[/absol/i,'Mega Absol'],[/gardevoir/i,'Mega Gardevoir'],[/banette/i,'Banette'],[/toxtricity/i,'Toxtricity'],[/joltik/i,'Joltik'],[/ursaluna/i,'Ursaluna']];
+const hauptName=d=>haupt.find(h=>h[0].test(d))?.[1]||d;
+const deckVon=d=>{const g=gruppe[d]||d;return flach?hauptName(g):g};
+{const plus_=(a,b)=>a?a.map((v,i)=>v+b[i]):[...b];
+const summe_=(o,f)=>{const z={};for(const[k,v]of Object.entries(o||{})){const n_=f(k);z[n_]=plus_(z[n_],v)}return z};
+const um=o=>{const z={};for(const[d,v]of Object.entries(o||{})){const y=z[hauptName(d)]??={listen:0,kopien:0,gegen:{},basis:{}};y.listen+=v.listen;y.kopien+=v.kopien||0;
+  for(const[g,w]of Object.entries(v.gegen||{}))y.gegen[hauptName(g)]=plus_(y.gegen[hauptName(g)],w);
+  for(const[g,w]of Object.entries(v.basis||v.gegen||{}))y.basis[hauptName(g)]=plus_(y.basis[hauptName(g)],w)}return z};
+const vorher=zusammen;
+zusammen=keys=>{const A=vorher(keys);if(!flach)return A;
+  return{...A,decks:um(A.decks),karten:Object.fromEntries(Object.entries(A.karten).map(([k,v])=>[k,um(v)])),
+    turniere:A.turniere.map(e=>[e[0],e[1],e[2],(e[3]||[]).map(p=>[p[0],p[1],p[2],hauptName(p[3]),p[4]]),
+      e[4]&&{d:summe_(e[4].d,hauptName),k:Object.fromEntries(Object.entries(e[4].k).map(([k,v])=>[k,summe_(v,hauptName)]))}])}};
+const altG=galerie;
+galerie=function(){altG();if(art!=='decks')return;
+  document.getElementById('unter').insertAdjacentHTML('beforeend',`<button id="flach" class="${flach?'an':''}">${flach?'✓ ':''}${L('Varianten zusammenfassen','Combine variants')}</button>`)};
+const neu=()=>{for(const k in zwischen)delete zwischen[k];const heim=document.body.classList.contains('heim');start();if(heim)document.querySelector('h1').click()};
+document.getElementById('unter').addEventListener('click',e=>{if(!e.target.closest('#flach'))return;flach=!flach;try{localStorage.setItem('flach',flach?'1':'0')}catch(x){}neu()});
+neu();}
+</script><style>#tools .karten_{display:flex;flex-wrap:wrap;gap:8px}#tools .karten_ button{padding:0;border:0;background:none;width:76px}#tools .feld_{display:inline-flex;flex-direction:column;gap:2px;margin:0 8px 8px 0;font-size:13px;color:var(--mu)}#tools .feld_ input{width:96px;flex:none;min-width:0}#tools #swlink{width:100%}</style>
+<script>
+// Gegner-Erkennung und Swiss-Rechner
+{const box=document.getElementById('tools'), gesehen=[];
+const sw={spieler:512,runden:9,s:0,n:0,u:0,top:64,remis:8,link:'',name:'',punkte:null,info:''};
+const kname=()=>{const m={};for(const x of alleListen())for(const[,k]of x.p[4]){m[roh(k).toLowerCase()]=roh(k);m[roh(nm(k)).toLowerCase()]=roh(k)}return m};
+function gegner(){
+  const L_=alleListen(), treffer=L_.filter(x=>gesehen.every(g=>x.p[4].some(c=>roh(c[1])===g))), je={};
+  for(const x of treffer){const d=deckVon(x.p[3]);je[d]=(je[d]||0)+1}
+  const anzeige=g=>{const k=Object.keys(Q.bilder).find(k=>roh(k)===g);return k?bild(k):esc(g)};
+  box.innerHTML=`<h2>🕵️ ${L('Gegner-Erkennung','Opponent finder')}</h2><p><input list="gnamen" id="gkarte" placeholder="${L('Gesehene Karte eintippen','Type a card you saw')}"> <button id="gplus">+</button></p>
+  <datalist id="gnamen">${[...new Set(L_.flatMap(x=>x.p[4].map(c=>roh(nm(c[1])))))].map(n_=>`<option value="${esc(n_)}">`).join('')}</datalist>
+  <div class="karten_">${gesehen.map((g,i)=>`<button data-weg_="${i}" title="✕">${anzeige(g)}</button>`).join('')}</div>`
+  +(gesehen.length?(treffer.length?tab(['Deck',L('Wahrscheinlichkeit','Probability'),L('Listen','Lists')],Object.entries(je).sort((a,b)=>b[1]-a[1]).slice(0,6).map(([d,c])=>`<tr><td><a data-deck_="${esc(d)}">${esc(dn(d))}</a></td><td>${(c/treffer.length*100).toFixed(0)} %</td><td>${c}</td></tr>`)):`<p>${L('Keine erfasste Liste enthält alle diese Karten.','No recorded list contains all these cards.')}</p>`):`<p>${L('Je mehr Karten, desto genauer. Gezählt werden die erfassten Top-Listen.','More cards, better guess. Based on recorded top lists.')}</p>`);
+}
+function simuliere(){
+  const n_=Math.max(2,Math.min(6000,sw.spieler)), gespielt=sw.s+sw.n+sw.u, start=sw.punkte, von_=start?gespielt:0, q=sw.remis/100, cuts=[];
+  for(let lauf=0;lauf<150;lauf++){
+    const p=start?start.slice():new Array(n_).fill(0);
+    for(let r=von_;r<sw.runden;r++){
+      const eimer=[];for(let i=0;i<p.length;i++)(eimer[p[i]]??=[]).push(i);
+      const reihe=[];for(let k=eimer.length-1;k>=0;k--){const e=eimer[k];if(!e)continue;for(let i=e.length-1;i>0;i--){const j=Math.random()*(i+1)|0;[e[i],e[j]]=[e[j],e[i]]}reihe.push(...e)}
+      for(let i=0;i+1<reihe.length;i+=2){const z=Math.random();if(z<q){p[reihe[i]]++;p[reihe[i+1]]++}else p[reihe[i+(z<q+(1-q)/2?0:1)]]+=3}
+      if(reihe.length%2)p[reihe.at(-1)]+=3;
+    }
+    p.sort((a,b)=>b-a);const c=p[Math.min(sw.top,p.length)-1];let ueber=0,gleich=0;for(const x of p){if(x>c)ueber++;else if(x===c)gleich++}
+    cuts.push([c,(Math.min(sw.top,p.length)-ueber)/gleich]);
+  }
+  return punkte=>cuts.reduce((a,[c,t_])=>a+(punkte>c?1:punkte===c?t_:0),0)/cuts.length;
+}
+function swiss(){
+  const rest=Math.max(0,sw.runden-sw.s-sw.n-sw.u), chance_=simuliere(), g=Q.decks[my]?Object.values(Q.decks[my].gegen).reduce(plus,[0,0,0]):[0,0,0];
+  const wr_=n(g)>=20?(g[0])/(n(g)):.5, t_=sw.remis/100;
+  let vert={[3*sw.s+sw.u]:1};for(let i=0;i<rest;i++){const neu={};for(const[p,w]of Object.entries(vert))for(const[dp,pw]of[[3,Math.min(wr_,1-t_)],[1,t_],[0,Math.max(0,1-wr_-t_)]])neu[+p+dp]=(neu[+p+dp]||0)+w*pw;vert=neu}
+  const gesamt=Object.entries(vert).reduce((a,[p,w])=>a+w*chance_(+p),0);
+  const zeilen=[];for(let w=rest;w>=0;w--)for(const u of[0,1]){if(w+u>rest)continue;const c=chance_(3*(sw.s+w)+sw.u+u);zeilen.push([`${sw.s+w}-${sw.n+rest-w-u}-${sw.u+u}`,3*(sw.s+w)+sw.u+u,c])}
+  const feld=(k,text)=>`<label class="feld_">${text}<input type="number" min="0" data-sw="${k}" value="${sw[k]}"></label>`;
+  box.innerHTML=`<h2>🧮 ${L('Swiss-Rechner','Swiss calculator')}</h2><p><input id="swlink" placeholder="https://play.limitlesstcg.com/tournament/…" value="${esc(sw.link)}"></p><p><input id="swname" placeholder="${L('Dein Spielername (optional)','Your player name (optional)')}" value="${esc(sw.name)}"> <button id="swladen">${L('Turnier laden','Load event')}</button></p><p>${esc(sw.info)}</p>
+  ${feld('spieler',L('Spieler','Players'))}${feld('runden',L('Runden','Rounds'))}${feld('top','Top')}${feld('s',L('Siege','Wins'))}${feld('n',L('Niederlagen','Losses'))}${feld('u','Ties')}${feld('remis',L('Tie-Quote %','Tie rate %'))}
+  <p>${L('Mein Deck','My deck')} <select id="my">${Object.keys(Q.decks).sort((a,b)=>Q.decks[b].listen-Q.decks[a].listen).map(d=>`<option value="${esc(d)}" ${d===my?'selected':''}>${esc(dn(d))}</option>`).join('')}</select></p>
+  <h3>Top ${sw.top}: ${(gesamt*100).toFixed(1)} %</h3><p><small>${L('Bei','With')} ${(wr_*100).toFixed(0)} % ${L('Siegchance je Runde (Daten deines Decks). Simulation ohne Drops und Day-2-Schnitt; Gleichstände werden anteilig gezählt.','win chance per round (your deck data). Simulation ignores drops and day-2 cut; ties on points are split proportionally.')}</small></p>`
+  +tab([L('Endbilanz','Final record'),L('Punkte','Points'),`Top ${sw.top}`],zeilen.map(([b,p,c])=>`<tr><td>${b}</td><td>${p}</td><td class="${c>=.5?'gut':'schlecht'}">${(c*100).toFixed(1)} %</td></tr>`));
+}
+async function laden(){
+  const id=sw.link.match(/play\.limitlesstcg\.com\/tournament\/([a-z0-9]+)/i)?.[1];
+  if(!id){sw.info=L('Automatisch geht nur ein Link von play.limitlesstcg.com. Bei Regionals bitte die Zahlen von Hand eintragen.','Only play.limitlesstcg.com links work automatically. For Regionals, enter the numbers by hand.');return swiss()}
+  try{const a=await fetch(`https://play.limitlesstcg.com/api/tournaments/${id}/standings`);if(!a.ok)throw 0;const st=await a.json();
+    const rec=x=>x.record||{wins:0,losses:0,ties:0};
+    sw.spieler=st.length;sw.punkte=st.map(x=>3*rec(x).wins+rec(x).ties);
+    const ich=st.find(x=>[x.name,x.player].some(v=>v?.toLowerCase()===sw.name.trim().toLowerCase()));
+    if(ich){const r=rec(ich);sw.s=r.wins;sw.n=r.losses;sw.u=r.ties}
+    const gesp=Math.max(0,...st.map(x=>rec(x).wins+rec(x).losses+rec(x).ties));
+    sw.info=`${st.length} ${L('Spieler geladen, Stand nach Runde','players loaded, after round')} ${gesp}. ${L('Bitte Rundenzahl prüfen.','Please check the number of rounds.')}`+(ich||!sw.name?'':' '+L('Name nicht gefunden.','Name not found.'));
+    if(!ich)sw.punkte=null;
+  }catch(e){sw.punkte=null;sw.info=L('Turnier konnte nicht geladen werden. Bitte Zahlen von Hand eintragen.','Could not load the event. Please enter the numbers by hand.')}
+  if(tool==='swiss')swiss();
+}
+const vorher=tools;tools=function(){if(tool==='gegner')return gegner();if(tool==='swiss')return swiss();vorher()};
+box.addEventListener('click',e=>{const b=e.target.closest('button,a');if(!b)return;
+  if(b.id==='gplus'){const g=kname()[document.getElementById('gkarte').value.trim().toLowerCase()];if(g&&!gesehen.includes(g))gesehen.push(g)}
+  else if(b.dataset.weg_)gesehen.splice(+b.dataset.weg_,1);
+  else if(b.dataset.deck_){deck=b.dataset.deck_;variante='';dl=ev=null;detail();document.getElementById('dlg').showModal()}
+  else if(b.id==='swladen'){sw.link=document.getElementById('swlink').value.trim();sw.name=document.getElementById('swname').value;sw.info='…';laden()}});
+box.addEventListener('change',e=>{const x=e.target;
+  if(x.dataset.sw){sw[x.dataset.sw]=Math.max(0,+x.value||0);if(x.dataset.sw==='spieler')sw.punkte=null}
+  else if(x.id==='swlink')sw.link=x.value;else if(x.id==='swname')sw.name=x.value;else if(x.id==='my')my=x.value;
+  else if(x.id==='gkarte'){const g=kname()[x.value.trim().toLowerCase()];if(g&&!gesehen.includes(g))gesehen.push(g)}},true);}
+</script><style>
+#toast{position:fixed;left:50%;bottom:110px;translate:-50% 0;z-index:99;background:#1f9d55;color:#fff;font-weight:600;border-radius:99px;padding:12px 22px;box-shadow:0 8px 24px #0008}
+dialog #toast{position:fixed}
+#geruest{float:right;width:56%;margin:0 0 12px 16px;border:1px solid var(--li);border-radius:14px;padding:12px;background:#ffffff0a}
+#geruest h3{margin:0 0 8px}#geruest .liste{grid-template-columns:repeat(auto-fill,minmax(64px,1fr));gap:6px}#geruest .bild{font-size:10px}
+#detail h3{clear:none}#detail .roll{clear:both}
+@media(max-width:640px){#geruest{float:none;width:auto;margin:10px 0}}
+.mx th,.mx td{text-align:center!important;padding:6px!important;white-space:nowrap}.mx td:first-child{text-align:left!important}
+</style>
+<script>
+{const g=i=>document.getElementById(i), det=g('detail'), box=g('tools');
+// Rückmeldung beim Kopieren
+if(navigator.clipboard){const alt=navigator.clipboard.writeText.bind(navigator.clipboard);
+  navigator.clipboard.writeText=x=>alt(x).then(()=>zeig_toast('✓ '+L('Liste kopiert','List copied'))).catch(e=>{zeig_toast('✕ '+L('Kopieren fehlgeschlagen','Copy failed'));throw e})}
+function zeig_toast(text){g('toast')?.remove();const t_=document.createElement('div');t_.id='toast';t_.setAttribute('role','status');t_.textContent=text;(g('dlg').open?g('dlg'):document.body).append(t_);setTimeout(()=>t_.remove(),2200)}
+// Fehlende Platzierungen (Drop) als Strich statt "null"
+new MutationObserver(()=>det.querySelectorAll('td:first-child').forEach(td=>{if(td.textContent==='null')td.textContent='–'})).observe(det,{childList:true,subtree:true});
+// Grundgerüst: Karten, die in mindestens 98 % der Listen dieses Decks stecken
+function geruest(){
+  if(!deck||dl||!det.querySelector('#var')||det.querySelector('#geruest'))return;
+  const l=alleListen().filter(x=>deckVon(x.p[3])===deck&&(!variante||x.p[4].some(c=>c[1]===variante)));
+  if(l.length<5)return;
+  const zahl={};for(const x of l){const m={};for(const[c,k]of x.p[4])m[roh(k)]=(m[roh(k)]||0)+c;for(const[n_,c]of Object.entries(m))(zahl[n_]??=[]).push(c)}
+  const kern=[];for(const[n_,a]of Object.entries(zahl)){a.sort((x,y)=>y-x);const noetig=Math.ceil(l.length*.98);if(a.length>=noetig)kern.push([n_,a[noetig-1]])}
+  const summe_=kern.reduce((a,x)=>a+x[1],0), key=n_=>Object.keys(Q.bilder).find(k=>k===n_||roh(k)===n_)||n_;
+  const h=document.createElement('aside');h.id='geruest';
+  h.innerHTML=`<h3>${L('Grundgerüst','Core')}: ${summe_}/60 ${L('Karten','cards')}</h3><div class="liste">${kern.sort((a,b)=>b[1]-a[1]).map(([n_,c])=>`<span><span>${bild(key(n_))}<b class="anz">${c}</b></span></span>`).join('')}</div><small>${L('In mind. 98 % von','In at least 98% of')} ${l.length} ${L('erfassten Listen','recorded lists')}</small>`;
+  det.querySelector('h2')?.before(h);
+}
+new MutationObserver(geruest).observe(det,{childList:true});
+// Matchup-Matrix
+function matrix(){
+  const d=Object.keys(Q.decks).filter(k=>Object.keys(Q.decks[k].gegen).length).sort((a,b)=>Q.decks[b].listen-Q.decks[a].listen).slice(0,10);
+  const zelle=(a,b)=>{const r_=Q.decks[a].gegen[b];if(a===b||!r_||n(r_)<10)return'<td>·</td>';const w=rate(r_)*100;
+    return `<td style="background:hsl(${Math.max(0,Math.min(120,(w-35)*4))} 65% 32%)" title="${Math.round(n(r_))} ${L('Spiele','matches')}">${w.toFixed(0)} %</td>`};
+  box.innerHTML=`<h2>🟩 ${L('Matchup-Matrix','Matchup matrix')}</h2><p>${L('Zeile = dein Deck, Spalte = Gegner. · = unter 10 Spiele.','Row = your deck, column = opponent. · = under 10 matches.')}</p>`
+   +(d.length?`<div class="roll"><table class="mx"><tr><td></td>${d.map((x,i)=>`<td title="${esc(dn(x))}"><b>${i+1}</b></td>`).join('')}</tr>${d.map((a,i)=>`<tr><td>${i+1}. ${esc(dn(a))}</td>${d.map(b=>zelle(a,b)).join('')}</tr>`).join('')}</table></div>`:`<p>${L('Keine Matchdaten.','No match data.')}</p>`);
+}
+const vorher=tools;tools=function(){if(tool==='matrix')return matrix();vorher()};}
 </script></body></html>

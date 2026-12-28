@@ -56,7 +56,7 @@ def verarbeite(q, standings, pairings, plaetze=16):
         pk = " | ".join(k["name"] for k in l.get("pokemon") or [])
         if "Blaziken ex" in pk: name = "Dragapult Blaziken"
         elif "Dusknoir" in pk: name = "Dragapult Dusknoir"
-        elif "Dudunsparce ex" in pk: name = "Dragapult Dudunsparce"
+        elif "Dudunsparce ex" in pk: name = "Dragapult Dudunsparce ex"
         elif any(k["name"] == "Crushing Hammer" for k in l.get("trainer") or []): name = "Dragapult Hammer"
         else: name = "Dragapult"
         x["deck"] = {**d, "name": name}
@@ -64,6 +64,15 @@ def verarbeite(q, standings, pairings, plaetze=16):
         d, l = x.get("deck"), x.get("decklist")
         if d and l and any("Honchkrow" in k["name"] for k in l.get("pokemon") or []):
             x["deck"] = {**d, "name": "Team Rocket Honchkrow"}
+    for x in standings:  # Zuordnung nach Listeninhalt
+        d, l = x.get("deck"), x.get("decklist")
+        if not d or not l: continue
+        name, pk = d["name"], " | ".join(k["name"] for k in l.get("pokemon") or [])
+        low = name.lower()
+        if "kangaskhan" in low and "talonflame" in low and "Dusknoir" in pk:
+            x["deck"] = {**d, "name": "Dusknoir Talonflame"}
+        elif "ogerpon" in low and "meowth" in low and not any(w in pk for w in ("Meganium", "Mega Venusaur", "Hydrapple")):
+            x["deck"] = {**d, "name": "Basic Box"}
     for x in standings:  # Riffex nach Partner trennen
         d, l = x.get("deck"), x.get("decklist")
         if d and l and "Toxtricity" in d["name"]:
@@ -143,6 +152,8 @@ while genutzt < anzahl and seite <= 20:
         if not info.get("decklists"): continue
         standings = get(f"/tournaments/{t['id']}/standings", cache=not frisch)
         pairings = get(f"/tournaments/{t['id']}/pairings", cache=not frisch)
+        if not any(x.get("placing") == 1 for x in standings):  # gespeicherter Stand war noch nicht fertig
+            standings, pairings = get(f"/tournaments/{t['id']}/standings", cache=False), get(f"/tournaments/{t['id']}/pairings", cache=False)
         if not pairings: continue
         q = quellen.setdefault("Online" if info.get("isOnline") else "Vor Ort",
                                {"turniere": [], "decks": {}, "karten": {}})
@@ -157,6 +168,8 @@ for tid, t in merken("online", fertig).items():  # ältere Turniere aus dem Arch
     try:
         info = get(f"/tournaments/{tid}/details")
         standings, pairings = get(f"/tournaments/{tid}/standings"), get(f"/tournaments/{tid}/pairings")
+        if not any(x.get("placing") == 1 for x in standings):
+            standings, pairings = get(f"/tournaments/{tid}/standings", cache=False), get(f"/tournaments/{tid}/pairings", cache=False)
         q = quellen.setdefault("Online" if info.get("isOnline") else "Vor Ort", {"turniere": [], "decks": {}, "karten": {}})
         q["turniere"].append([t["name"], t["date"][:10], t["players"]])
         verarbeite(q, standings, pairings, 48)
@@ -213,7 +226,7 @@ def jp_neu():
     basis = "https://limitlesstcg.com/cards/jp"
     codes = list(dict.fromkeys(re.findall(r'/cards/jp/([A-Za-z0-9-]+)(?:\?[^"/]*)?"', seite_laden(basis, cache=False))))
     q = quellen.setdefault("City League JP", {"turniere": [], "decks": {}, "karten": {}})
-    for code in [c for c in dict.fromkeys(["M7"] + codes[:6]) if c != "M6"]:  # M7 fest, neuere Sets werden erkannt
+    for code in [c for c in dict.fromkeys(["M7"] + codes[:6]) if c not in ("M6", "MG")]:  # M7 fest, neuere Sets werden erkannt
         try:
             seite = seite_laden(f"{basis}/{code}?translate=en", cache=False)
             d = re.search(r"(\d+)(?:st|nd|rd|th) (\w+) (\d{4})", seite)
@@ -278,7 +291,7 @@ def city_leagues():
         q["turniere"].append([html.unescape(titel[1]).strip() if titel else "City League " + tid, tag, len(standings)])
         verarbeite(q, standings, [])
         # Variante nur mit Sets, die schon in den Online-Listen (internationale Karten) vorkommen
-        bekannt = {b[1] for b in quellen.get("Online", {}).get("bilder", {}).values()} | {"M6"}
+        bekannt = {b[1] for b in quellen.get("Online", {}).get("bilder", {}).values()} | {"M6", "MG"}
         hier = [x for x in standings if all(k["set"] in bekannt for l in x["decklist"].values() for k in l)]
         neu = [x for x in standings if x not in hier] if bekannt else []
         q3 = quellen.setdefault("City League JP", {"turniere": [], "decks": {}, "karten": {}})
@@ -487,6 +500,47 @@ def deutsche_namen():
             if n: q["de"][key] = f"{n} ({code} {nr})" if art == "pokemon" else n
         print(f"Deutsche Namen: {len(q['de'])} von {len(q.get('bilder', {}))}")
 
+KARTEN_ID = {}  # (Set-Kürzel, Nummer) -> TCGdex-ID
+
+def signatur(cid):
+    """KP, Fähigkeiten und Attacken: nur bei Gleichheit ist es dieselbe Karte."""
+    datei = CACHE / f"sig_{cid}.json"
+    if datei.exists():
+        return datei.read_text("utf-8")
+    req = urllib.request.Request("https://api.tcgdex.net/v2/en/cards/" + cid, headers={"User-Agent": "meta-analyse/0.3"})
+    with urllib.request.urlopen(req, timeout=30) as r:
+        k = json.load(r)
+    s = json.dumps([k.get("hp"), [[a.get("name"), a.get("effect")] for a in k.get("abilities") or []],
+                    [[a.get("name"), str(a.get("damage", "")), a.get("cost")] for a in k.get("attacks") or []]])
+    datei.write_text(s, "utf-8")
+    return s
+
+def gleiche_karten():
+    """Gleichnamige Pokémon aus verschiedenen Sets nur bei gleichen Attacken zusammenlegen."""
+    gruppen, listen = {}, {}
+    for q in quellen.values():
+        for key, b in q.get("bilder", {}).items():
+            if b[0] != "pokemon": continue
+            gruppen.setdefault(key.rsplit(" (", 1)[0], {})[key] = (b[1], str(b[2]).lstrip("0"))
+            listen[key] = listen.get(key, 0) + sum(x["listen"] for x in q["karten"].get(key, {}).values())
+    gleich = {}
+    for keys in gruppen.values():
+        if len({c for c, _ in keys.values()}) < 2: continue  # nur ein Set
+        klassen = {}
+        for key, ref in keys.items():
+            try:
+                sig = signatur(KARTEN_ID[ref]) if ref in KARTEN_ID else key
+            except Exception:
+                sig = key
+            klassen.setdefault(sig, []).append(key)
+        for k in klassen.values():
+            haupt = max(k, key=lambda x: listen.get(x, 0))
+            for key in k:
+                gleich[key] = haupt
+    for q in quellen.values():
+        q["gleich"] = gleich
+    print("Gleichnamige Karten geprüft:", len(gleich))
+
 def legale_karten():
     codes, pool = {}, []
     for art, kategorie in (("pokemon", "Pokemon"), ("trainer", "Trainer"), ("energy", "Energy")):
@@ -497,6 +551,7 @@ def legale_karten():
                 satz = k["id"].rsplit("-", 1)[0]
                 if satz not in codes:
                     codes[satz] = (dex("/en/sets/" + satz).get("abbreviation") or {}).get("official") or satz
+                KARTEN_ID[(codes[satz], str(k["localId"]).lstrip("0"))] = k["id"]
                 pool.append((art, k, codes[satz], de.get(k["id"])))
     print("Legale Karten:", len(pool))
     basics = sorted({k["name"] for m in ("H", "I", "J") for k in dex(f"/en/cards?category=Pokemon&stage=eq:Basic&regulationMark=eq:{m}")})
@@ -529,6 +584,11 @@ try:
     legale_karten()
 except Exception as e:
     print("Legale Karten fehlen:", e)
+
+try:
+    gleiche_karten()
+except Exception as e:
+    print("Kartenvergleich fehlt:", e)
 
 Path("daten.js").write_text("const DATEN = " + json.dumps(quellen, ensure_ascii=False) + ";", "utf-8")
 print("Fertig: index.html im Browser öffnen.")

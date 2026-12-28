@@ -43,7 +43,7 @@ try:
 except Exception as e:
     print("Set-Übersicht fehlt:", e)
     codes = []
-for code in [c for c in dict.fromkeys(["M7"] + codes[:6]) if c != "M6"]:  # M6 ist bei uns schon erschienen
+for code in [c for c in dict.fromkeys(["M7"] + codes[:6]) if c not in ("M6", "MG")]:  # M6 ist bei uns schon erschienen
     try:
         seite = laden(f"{BASIS}/{code}?translate=en")
         d = re.search(r"(\d{1,2})(?:st|nd|rd|th) (\w+) (\d{4})", seite)
