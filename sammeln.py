@@ -50,6 +50,16 @@ def verarbeite(q, standings, pairings, plaetze=16):
         n = " ".join(k["name"] for k in l.get("pokemon") or [])
         if "Mega Excadrill" in n and "Metagross" in n:
             x["deck"] = {**d, "name": "Mega Excadrill Metagross"}
+    for x in standings:  # Katapuldra in feste Varianten aufteilen
+        d, l = x.get("deck"), x.get("decklist")
+        if not d or not l or "Dragapult" not in d["name"]: continue
+        pk = " | ".join(k["name"] for k in l.get("pokemon") or [])
+        if "Blaziken ex" in pk: name = "Dragapult Blaziken"
+        elif "Dusknoir" in pk: name = "Dragapult Dusknoir"
+        elif "Dudunsparce ex" in pk: name = "Dragapult Dudunsparce"
+        elif any(k["name"] == "Crushing Hammer" for k in l.get("trainer") or []): name = "Dragapult Hammer"
+        else: name = "Dragapult"
+        x["deck"] = {**d, "name": name}
     for x in standings:  # Riffex nach Partner trennen
         d, l = x.get("deck"), x.get("decklist")
         if d and l and "Toxtricity" in d["name"]:
@@ -219,6 +229,11 @@ def jp_neu():
         except Exception as e:
             print("JP-Set übersprungen:", code, e)
 
+def icons(t):
+    a = [re.search(r'alt="([^"]+)"', i) for i in re.findall(r"<img[^>]*>", t) if "/pokemon/" in i]
+    namen = [re.sub(r"^(.+?)-mega(-[xyz])?$", r"mega-\1\2", i[1].lower()) for i in a if i]
+    return " ".join(namen).replace("-", " ").title()
+
 def city_leagues():
     basis = "https://limitlesstcg.com"
     grenze = time.strftime("%Y-%m-%d", time.gmtime(time.time() - CITY_TAGE * 86400))
@@ -282,10 +297,14 @@ except Exception as e:
 # Offizielle Turniere (Regionals, Internationals, Worlds) von limitlesstcg.com, nur Standard, Masters
 OFFIZIELL_TAGE, OFFIZIELL_PLAETZE = 61, 16
 
-def icons(t):
-    a = [re.search(r'alt="([^"]+)"', i) for i in re.findall(r"<img[^>]*>", t) if "/pokemon/" in i]
-    namen = [re.sub(r"^(.+?)-mega(-[xyz])?$", r"mega-\1\2", i[1].lower()) for i in a if i]
-    return " ".join(namen).replace("-", " ").title()
+def labs_teilnehmer(seite, q):
+    """Teilnehmerzahl (Masters) aus der Kopfzeile von Limitless Labs."""
+    m = re.search(r"labs\.limitlesstcg\.com/(\d+)/standings", seite)
+    if not m: return
+    text = html.unescape(re.sub("<.*?>", " ", seite_laden(f"https://labs.limitlesstcg.com/{m[1]}/decks")))
+    z = re.search(r"(\d[\d.,]*)\s*players", text, re.I)
+    if z: q["turniere"][-1][2] = int(re.sub(r"\D", "", z[1]))
+    print("Labs", m[1], "Teilnehmer:", z[1] if z else "nicht gefunden")
 
 def labs_matchups(seite, q):
     """Deck-Matchups eines Turniers von Limitless Labs (Anzahl und Winrate je Gegner, nur Masters)."""

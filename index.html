@@ -120,7 +120,7 @@ if(typeof DATEN!=='undefined')for(const[q,D]of Object.entries(DATEN)){
 if(typeof DATEN!=='undefined'){
   const rn=k=>k.replace(/ \([^()]*\)$/,''), jp=(D,k)=>(D.img?.[k]||'').includes('/tpc/');
   const jpSets=new Set(Object.values(window.JPKARTEN?.bilder||{}).map(b=>b[1])), alle=Object.values(DATEN);
-  const da=new Set(), intern=Object.keys(DATEN.Online?.bilder||{}).length?[DATEN.Online]:alle;for(const D of intern)for(const[k,b]of Object.entries(D.bilder||{}))if(!jpSets.has(b[1])&&!jp(D,k))da.add(rn(k));
+  const da=new Set();for(const D of alle)for(const[k,b]of Object.entries(D.bilder||{}))if(!jpSets.has(b[1])&&!jp(D,k))da.add(rn(k));
   const art_={};for(const D of alle)for(const[k,b]of Object.entries(D.bilder||{}))art_[k]=b[0];
   const glatt_=x=>x.toLowerCase().replace(/[^a-z0-9]/g,''), jpNr={}, jpName={};
   for(const[k,b]of Object.entries(window.JPKARTEN?.bilder||{})){const e={n:rn(k),b,img:JPKARTEN.img[k]};jpNr[(b[1]+' '+(+b[2])).toLowerCase()]=e;jpName[glatt_(e.n)]??=e}
@@ -129,6 +129,9 @@ if(typeof DATEN!=='undefined'){
   const K=k=>info[k]&&!da.has(info[k].n)?info[k].n:art_[k]==='pokemon'&&!/ ex$/i.test(rn(k))?k:rn(k);
   const plus_=(a,b)=>a?a.map((x,i)=>x+b[i]):[...b];
   const gg=(z={},o={})=>{for(const[g,r]of Object.entries(o))z[g]=plus_(z[g],r);return z};
+  const beste={};
+  for(const D of alle)for(const[k,b]of Object.entries(D.bilder||{})){const n_=K(k),istJP=jpSets.has(b[1])||jp(D,k),w=(istJP?0:2)+(D===DATEN.Online?1:0);
+    if(!beste[n_]||w>beste[n_].w)beste[n_]={w,b,img:D.img?.[k],istJP}}
   for(const D of alle){
     const karten={},bilder={},de={},img={},rang={};
     for(const[k,v]of Object.entries(D.karten||{})){const z=karten[K(k)]??={};
@@ -137,7 +140,9 @@ if(typeof DATEN!=='undefined'){
     for(const[k,b]of Object.entries(D.bilder||{})){const n_=K(k),w=Object.values(D.karten?.[k]||{}).reduce((a,x)=>a+x.listen,0)+(jpSets.has(b[1])||jp(D,k)?-1e9:0);
       if(!(n_ in rang)||w>rang[n_]){rang[n_]=w;bilder[n_]=b;delete img[n_];if(D.img?.[k]&&!(da.has(n_)&&jp(D,k)))img[n_]=D.img[k]}
       if(D.de?.[k])de[n_]=n_===k?D.de[k]:rn(D.de[k])}
-    for(const[k,e]of Object.entries(info)){const n_=K(k);if(bilder[n_]&&(!da.has(e.n)||n_===k)){img[n_]=e.img;bilder[n_]=[art_[k]||bilder[n_][0],e.b[1],e.b[2]]}}
+    for(const[k,e]of Object.entries(info)){const n_=K(k);if(bilder[n_]&&!da.has(e.n)){img[n_]=e.img;bilder[n_]=[art_[k]||bilder[n_][0],e.b[1],e.b[2]]}}
+    for(const n_ in bilder){const x=beste[n_];if(!x)continue;bilder[n_]=x.b;
+      if(!x.istJP){if((img[n_]||'').includes('/tpc/'))delete img[n_];if(x.img)img[n_]=x.img}}
     D.karten=karten;D.bilder=bilder;D.de=de;D.img=img;
     for(const e of D.turniere||[]){
       for(const p of e[3]||[]){const m=new Map();for(const[c,k]of p[4])m.set(K(k),(m.get(K(k))||0)+c);p[4]=[...m].map(([k,c])=>[c,k])}
@@ -411,7 +416,7 @@ let gruppe={};
 // 2: Varianten eines Decks zusammenfassen (kürzester enthaltener Deckname ist der Haupttyp)
 function gruppiere(A){
   const namen=Object.keys(A.decks).sort((a,b)=>worte(a).length-worte(b).length||A.decks[b].listen-A.decks[a].listen);
-  const g=d=>gruppe[d]??=namen.find(x=>x!==d&&worte(x).length<worte(d).length&&!/toxtricity/i.test(d)&&(!(/excadrill/i.test(d)&&/metagross/i.test(d))||(/excadrill/i.test(x)&&/metagross/i.test(x)))&&worte(x).every(w=>worte(d).includes(w)))||d;
+  const g=d=>gruppe[d]??=namen.find(x=>x!==d&&worte(x).length<worte(d).length&&!/toxtricity|dragapult/i.test(d)&&(!(/excadrill/i.test(d)&&/metagross/i.test(d))||(/excadrill/i.test(x)&&/metagross/i.test(x)))&&worte(x).every(w=>worte(d).includes(w)))||d;
   gruppe={};namen.forEach(g);
   const add3=(a={},b={},f)=>{const z={...a};for(const[k,v]of Object.entries(b)){const n_=f?f(k):k;z[n_]=z[n_]?z[n_].map((x,i)=>x+v[i]):v}return z};
   const um=(o)=>{const z={};for(const[d,v]of Object.entries(o)){const x=g(d),a=z[x]||{listen:0,kopien:0};
@@ -470,8 +475,9 @@ $('detail').addEventListener('change',e=>{const x=e.target;if(x.id==='var')varia
 const altTools=tools;
 tools=function(){
   altTools(); if(tool!=='tech')return;
+  const eigene=alleListen().filter(x=>(gruppe[x.p[3]]||x.p[3])===my), anteil=k=>eigene.length?eigene.filter(x=>x.p[4].some(c=>roh(c[1])===roh(k))).length/eigene.length:0;
   const ges=Q.decks[my]?.listen||1, basis_=Q.decks[my]?.basis||Q.decks[my]?.gegen;
-  const z=Object.entries(Q.karten).map(([k,v])=>{const c=v[my],r=c?.gegen[opp],a=basis_?.[opp];if(!r||!a||c.listen/ges>.35)return null;const o=a.map((x,i)=>x-r[i]);if(n(r)<10||n(o)<10)return null;const d=(rate(r)-rate(o))*100;return{k,r,o,d,a:c.listen/ges,s:d-pm(r)>0?2:d>=3?1:d<=-3?-1:0}}).filter(Boolean).sort((a,b)=>b.d-a.d);
+  const z=Object.entries(Q.karten).map(([k,v])=>{const c=v[my],r=c?.gegen[opp],a=basis_?.[opp];if(!r||!a||c.listen/ges>.35||anteil(k)>.35)return null;const o=a.map((x,i)=>x-r[i]);if(n(r)<10||n(o)<10)return null;const d=(rate(r)-rate(o))*100;return{k,r,o,d,a:c.listen/ges,s:d-pm(r)>0?2:d>=3?1:d<=-3?-1:0}}).filter(Boolean).sort((a,b)=>b.d-a.d);
   const urteil=s=>({2:L('✅ vielversprechend','✅ promising'),1:L('🟡 Tendenz positiv','🟡 leaning positive'),0:L('⚪ unklar','⚪ unclear'),'-1':L('❌ eher nicht','❌ probably not')})[s];
   $('tools').innerHTML=$('tools').innerHTML.split('</p>')[0]+'</p>'+(z.length?tab(['Tech',L('Anteil','Share'),L('Mit','With'),L('Ohne','Without'),L('Urteil','Verdict')],z.map(x=>`<tr><td>${esc(nm(x.k))}</td><td>${pct(x.a)}</td><td>${wr(x.r)} (${Math.round(n(x.r))})</td><td>${wr(x.o)}</td><td>${urteil(x.s)}</td></tr>`)):`<p>${L('Keine Nischenkarte mit genug Matchdaten.','No niche card with enough match data.')}</p>`);
 };
@@ -844,6 +850,7 @@ const altK=namenskarten;namenskarten=function(d){
 const stapel=[],zur=document.createElement('button');zur.id='zurueckF';zur.textContent='← Zurück';zur.hidden=true;g('zu').before(zur);
 g('zu').textContent='✕ Alle schließen';
 det.addEventListener('click',()=>{const alt=[...det.childNodes],z={karte,deck,dl,ev,variante};setTimeout(()=>{if(alt[0]&&det.firstChild!==alt[0]){stapel.push({alt,z});zur.hidden=false}})},true);
+window.stapel_merken=(alt,z)=>{stapel.push({alt,z});zur.hidden=false};
 zur.onclick=()=>{const x=stapel.pop();if(!x)return;det.replaceChildren(...x.alt);({karte,deck,dl,ev,variante}=x.z);zur.hidden=!stapel.length};
 dlg.addEventListener('close',()=>{stapel.length=0;zur.hidden=true});
 // Karte in einer Deckliste antippen -> Kartenseite
@@ -946,7 +953,7 @@ dn=merke(dn);deckGesamt=merke(deckGesamt);{const k=merke(namenskarten);namenskar
 // Alte, überflüssige Bildsuche je Deck abschalten (die Kacheln nutzen namenskarten)
 leitkarte=()=>null;
 // Suche erst nach kurzer Tipppause ausführen
-const f=document.getElementById('suche'),alt=f.oninput;if(alt){let z;f.oninput=e=>{clearTimeout(z);z=setTimeout(()=>alt.call(f,e),130)}}}
+const f=document.getElementById('suche');let z;f.oninput=()=>{clearTimeout(z);z=setTimeout(()=>galerie(),130)}}
 </script><style>
 #start{grid-template-columns:minmax(0,1fr) auto minmax(0,1fr)!important;max-width:1000px!important;align-items:center}.spalte{align-self:stretch}
 #los{display:flex;flex-direction:column;align-items:center;gap:10px;background:none;border:0;padding:10px;cursor:pointer}
@@ -976,4 +983,13 @@ const heim=document.body.classList.contains('heim');galerie();if(heim)document.q
 .tropfen{position:absolute;left:50%;bottom:34px;width:9px;height:9px;border-radius:50%;background:#9fe8ff;z-index:3}
 @media(max-width:640px){.teich{width:170px;padding:0 33px 30px}.teich .loskarte{width:104px}}
 @media(prefers-reduced-motion:reduce){.wasser::before,.wasser::after{animation:none}}
-</style><script>if(document.body.classList.contains('heim'))document.querySelector('h1').click()</script></body></html>
+</style><script>if(document.body.classList.contains('heim'))document.querySelector('h1').click()</script><script>
+{const det=document.getElementById('detail');
+const markiere=()=>{const m=new Map();for(const q of['Online','City League','Offiziell'])(DATEN[qn(q)]?.turniere||[]).forEach((e,i)=>m.set(e[0]+'|'+e[1],{q,i,n:e[2]}));
+  det.querySelectorAll('tr').forEach(tr=>{const z=[...tr.cells];z.forEach((td,j)=>{if(td.dataset.t_||!z[j+1])return;const x=m.get(td.textContent+'|'+z[j+1].textContent);if(!x)return;
+    td.dataset.t_=x.q+'|'+x.i;td.innerHTML=`<a>${td.innerHTML} ›</a>`+(x.q==='Online'||(x.q==='Offiziell'&&x.n>16)?`<small> (${x.n} ${t('Spieler')})</small>`:'')})})};
+new MutationObserver(markiere).observe(det,{childList:true,subtree:true});
+det.addEventListener('click',e=>{const td=e.target.closest('td[data-t_]');if(!td)return;e.stopPropagation();
+  const[q,i]=td.dataset.t_.split('|');tArt=q;tNr=+i;const alt=[...det.childNodes],z={karte,deck,dl,ev,variante};deck=null;dl=ev=null;standings();
+  stapel_merken(alt,z);document.getElementById('dlg').scrollTop=0},true)}
+</script></body></html>
