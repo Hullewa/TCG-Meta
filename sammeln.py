@@ -209,7 +209,7 @@ def jp_neu():
     basis = "https://limitlesstcg.com/cards/jp"
     codes = list(dict.fromkeys(re.findall(r'/cards/jp/([A-Za-z0-9-]+)(?:\?[^"/]*)?"', seite_laden(basis, cache=False))))
     q = quellen.setdefault("City League JP", {"turniere": [], "decks": {}, "karten": {}})
-    for code in dict.fromkeys(["M7"] + codes[:6]):  # M7 fest, neuere Sets werden erkannt
+    for code in [c for c in dict.fromkeys(["M7"] + codes[:6]) if c != "M6"]:  # M7 fest, neuere Sets werden erkannt
         try:
             seite = seite_laden(f"{basis}/{code}?translate=en", cache=False)
             d = re.search(r"(\d+)(?:st|nd|rd|th) (\w+) (\d{4})", seite)
@@ -274,7 +274,7 @@ def city_leagues():
         q["turniere"].append([html.unescape(titel[1]).strip() if titel else "City League " + tid, tag, len(standings)])
         verarbeite(q, standings, [])
         # Variante nur mit Sets, die schon in den Online-Listen (internationale Karten) vorkommen
-        bekannt = {b[1] for b in quellen.get("Online", {}).get("bilder", {}).values()}
+        bekannt = {b[1] for b in quellen.get("Online", {}).get("bilder", {}).values()} | {"M6"}
         hier = [x for x in standings if all(k["set"] in bekannt for l in x["decklist"].values() for k in l)]
         neu = [x for x in standings if x not in hier] if bekannt else []
         q3 = quellen.setdefault("City League JP", {"turniere": [], "decks": {}, "karten": {}})

@@ -103,6 +103,10 @@ td,th{padding:7px 4px;font-size:13px}td small{display:block}
 </main>
 <script>window.onerror=m=>{document.getElementById("info").textContent="Fehler: "+m}</script>
 <script src="daten.js"></script><script src="jp.js"></script><script>
+window.AUS=new Set(['M6']);
+if(window.JPKARTEN)for(const[k,b]of Object.entries(JPKARTEN.bilder))if(AUS.has(b[1])){delete JPKARTEN.bilder[k];delete JPKARTEN.img[k]}
+if(typeof DATEN!=='undefined')for(const D of Object.values(DATEN))for(const[k,b]of Object.entries(D.bilder||{}))
+  if(AUS.has(b[1])&&!Object.keys(D.karten?.[k]||{}).length){delete D.karten[k];delete D.bilder[k];delete D.img?.[k]}
 if(window.JPKARTEN&&typeof DATEN!=='undefined'){const J=DATEN['City League JP']??={turniere:[],decks:{},karten:{},bilder:{}};
   J.bilder={...J.bilder,...JPKARTEN.bilder};J.img={...J.img,...JPKARTEN.img}}
 </script>
@@ -120,17 +124,20 @@ if(typeof DATEN!=='undefined')for(const[q,D]of Object.entries(DATEN)){
 if(typeof DATEN!=='undefined'){
   const rn=k=>k.replace(/ \([^()]*\)$/,''), jp=(D,k)=>(D.img?.[k]||'').includes('/tpc/');
   const jpSets=new Set(Object.values(window.JPKARTEN?.bilder||{}).map(b=>b[1])), alle=Object.values(DATEN);
-  const da=new Set();for(const D of alle)for(const[k,b]of Object.entries(D.bilder||{}))if(!jpSets.has(b[1])&&!jp(D,k))da.add(rn(k));
+  const da=new Set();for(const D of alle)for(const[k,b]of Object.entries(D.bilder||{}))if(!jpSets.has(b[1])&&!AUS.has(b[1])&&!jp(D,k))da.add(rn(k));
   const art_={};for(const D of alle)for(const[k,b]of Object.entries(D.bilder||{}))art_[k]=b[0];
   const glatt_=x=>x.toLowerCase().replace(/[^a-z0-9]/g,''), jpNr={}, jpName={};
   for(const[k,b]of Object.entries(window.JPKARTEN?.bilder||{})){const e={n:rn(k),b,img:JPKARTEN.img[k]};jpNr[(b[1]+' '+(+b[2])).toLowerCase()]=e;jpName[glatt_(e.n)]??=e}
   const info={};
   for(const D of alle)for(const[k,b]of Object.entries(D.bilder||{})){const e=jpNr[(b[1]+' '+(+b[2])).toLowerCase()]||(da.has(rn(k))?null:jpName[glatt_(rn(k))]);if(e){info[k]=e;art_[k]??=b[0]}}
-  const K=k=>info[k]&&!da.has(info[k].n)?info[k].n:art_[k]==='pokemon'&&!/ ex$/i.test(rn(k))?k:rn(k);
+  const intl={},aus_={};
+  for(const D of alle)for(const[k,b]of Object.entries(D.bilder||{})){if(AUS.has(b[1]))aus_[k]=1;else if(!jpSets.has(b[1])&&!jp(D,k))intl[rn(k)]??=k}
+  const K0=k=>info[k]&&!da.has(info[k].n)?info[k].n:art_[k]==='pokemon'&&!/ ex$/i.test(rn(k))?k:rn(k);
+  const K=k=>aus_[k]&&intl[rn(k)]?K0(intl[rn(k)]):K0(k);
   const plus_=(a,b)=>a?a.map((x,i)=>x+b[i]):[...b];
   const gg=(z={},o={})=>{for(const[g,r]of Object.entries(o))z[g]=plus_(z[g],r);return z};
   const beste={};
-  for(const D of alle)for(const[k,b]of Object.entries(D.bilder||{})){const n_=K(k),istJP=jpSets.has(b[1])||jp(D,k),w=(istJP?0:2)+(D===DATEN.Online?1:0);
+  for(const D of alle)for(const[k,b]of Object.entries(D.bilder||{})){const n_=K(k),istJP=jpSets.has(b[1])||AUS.has(b[1])||jp(D,k),w=(istJP?0:2)+(D===DATEN.Online?1:0);
     if(!beste[n_]||w>beste[n_].w)beste[n_]={w,b,img:D.img?.[k],istJP}}
   for(const D of alle){
     const karten={},bilder={},de={},img={},rang={};
@@ -992,4 +999,17 @@ new MutationObserver(markiere).observe(det,{childList:true,subtree:true});
 det.addEventListener('click',e=>{const td=e.target.closest('td[data-t_]');if(!td)return;e.stopPropagation();
   const[q,i]=td.dataset.t_.split('|');tArt=q;tNr=+i;const alt=[...det.childNodes],z={karte,deck,dl,ev,variante};deck=null;dl=ev=null;standings();
   stapel_merken(alt,z);document.getElementById('dlg').scrollTop=0},true)}
+</script><style>.kspalte{width:220px}.uebers{margin-top:10px;padding:12px;border:1px solid var(--li);border-radius:12px;background:#ffffff0a;font-size:14px;line-height:1.45;white-space:pre-line}
+.uebers small{display:block;color:var(--mu);margin-top:8px}@media(max-width:640px){.kspalte{width:100%}}</style>
+<script>
+// Englische Übersetzung unter japanischen Karten ohne internationale Version
+{const vorher=detail;detail=function(){
+  vorher();
+  const T=window.JPKARTEN?.text;
+  if(!T||deck||dl||!karte||!(Q.img?.[karte]||'').includes('/tpc/'))return;
+  const text=T[karte]||Object.entries(T).find(([k])=>roh(k)===roh(karte))?.[1], bild_=document.querySelector('#detail .kopf>.bild');
+  if(!text||!bild_)return;
+  const spalte=document.createElement('div');spalte.className='kspalte';bild_.before(spalte);spalte.append(bild_);
+  spalte.insertAdjacentHTML('beforeend',`<div class="uebers">${esc(text)}<small>${L('Inoffizielle Übersetzung von Limitless TCG','Unofficial translation by Limitless TCG')}</small></div>`);
+};}
 </script></body></html>
