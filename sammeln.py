@@ -362,7 +362,7 @@ def labs_matchups(seite, q):
     print("Labs", m[1], "Matchups:", anzahl)
 
 START, LABS_ZEIT = time.time(), 2 * 3600  # danach nur noch Gespeichertes; Rest beim nächsten Lauf
-LABS_SPIELER = 516  # beste Platzierungen pro Turnier
+LABS_SPIELER = 512  # beste Platzierungen pro Turnier
 
 def labs_spieler(seite):
     """Top-Spieler von Limitless Labs: Deckliste, Platzierung, Bilanz und Matches."""
@@ -463,7 +463,7 @@ def offizielle_turniere():
                 voll = labs_spieler(turnierseite)
             except Exception as e:
                 print("Labs-Listen fehlen:", name, e)
-            verarbeite(q, voll or standings, [], 516)
+            verarbeite(q, voll or standings, [], LABS_SPIELER)
             for x in voll:
                 c = q.setdefault("bilder", {})
                 for art, l in x["decklist"].items():
