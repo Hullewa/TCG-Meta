@@ -336,7 +336,7 @@ document.addEventListener('click',e=>{const b=e.target.closest('#tools button');
   else if(b.id==='zurueck')schreiben(lesen().slice(0,-1));
   else if(b.id==='pruefen')liste=$('txt').value;
   tools()});
-document.addEventListener('change',e=>{const x=e.target;if(!x.closest('#tools')||x.id==='txt')return;
+document.addEventListener('change',e=>{const x=e.target;if(!x.closest('#tools')||x.id==='txt'||x.closest('.tk'))return;
   if(x.dataset.f)feld[x.dataset.f]=+x.value;else if(x.id==='my')my=x.value;else if(x.id==='opp')opp=x.value;else if(x.id==='kop')kop=+x.value;else if(x.id==='bas')basis=+x.value;
   tools()});
 const neuJP=k=>+(!nurDE&&(DATEN['City League JP']?.img?.[k]||'').includes('/tpc/'));
@@ -1074,7 +1074,7 @@ g('bau').addEventListener('click',e=>{const td=e.target.closest('tr[data-t]>td:n
     if(i>=0){tArt=q;tNr=i;deck=null;dl=ev=null;standings();g('dlg').showModal();markierePlatz(z.cells[1].textContent.trim());return}}},true);
 // Suchfeld vor langen Auswahllisten
 function suchfeld(sel){
-  if(sel.dataset.suche||sel.options.length<9)return;sel.dataset.suche=1;
+  if(sel.dataset.suche||sel.options.length<9||sel.closest('.tk'))return;sel.dataset.suche=1;
   const alle=[...sel.options], f=document.createElement('input');f.className='dsuche';f.placeholder='🔍 '+L('Deck suchen …','Search …');
   f.oninput=()=>{const x=f.value.toLowerCase(),wert=sel.value;sel.replaceChildren(...alle.filter(o=>!o.value||o.value===wert||o.textContent.toLowerCase().includes(x)));sel.value=wert;
     const treffer=[...sel.options].filter(o=>o.value&&o.textContent.toLowerCase().includes(x));
@@ -1252,7 +1252,7 @@ function matrix(){
    +(d.length?`<div class="roll"><table class="mx2"><tr><th>${L('Dein Deck ↓ / Gegner →','Your deck ↓ / opponent →')}</th>${d.map(x=>`<th title="${esc(dn(x))}">${bilder2(x)}<small>${esc(dn(x))}</small></th>`).join('')}<th>${L('gegen Feld','vs field')}</th></tr>${zeilen.map(a=>`<tr><td>${bilder2(a)} ${esc(dn(a))}</td>${d.map(b=>{const v=wert(a,b);return v?`<td style="${farbe(v.w)}">${v.w.toFixed(0)} %<small>${v.n}</small></td>`:`<td>${a===b?'⚔':'·'}</td>`}).join('')}<td style="${farbe(feld(a))}"><b>${feld(a).toFixed(1)} %</b></td></tr>`).join('')}</table></div>
    <p><small>${L('Kleine Zahl = Spiele. Erst ab 20 Spielen; wenige Spiele werden Richtung 50 % geglättet. Sortiert nach Winrate gegen dieses Feld (nach Meta-Anteil gewichtet).','Small number = matches. From 20 matches; small samples are pulled towards 50%. Sorted by win rate against this field, weighted by meta share.')}</small></p>`:`<p>${L('Zu wenig Matchdaten.','Not enough match data.')}</p>`);
 }
-// ---- Turnierrechner nach den Vorgaben der Saison 2027 (Masters) ----
+// ---- Turnierrechner (Saison 2027, Masters): Paarungsfotos pro Runde, Tiebreaker, Cut-Chancen ----
 const CP={challenge:[[1,0,15],[2,4,12],[4,8,10],[8,14,8],[16,25,6],[32,48,4]],
   cup:[[1,0,50],[2,4,40],[4,8,32],[8,17,25],[16,48,20],[32,80,16],[64,128,13]],
   regional:[[1,0,350,10000],[2,4,325,7000],[4,8,300,5000],[8,17,280,3000],[16,33,200,2000],[32,65,160,1000],[64,128,120],[128,257,80],[256,513,60],[512,1024,40],[1024,2049,20]]};
@@ -1260,50 +1260,259 @@ const struktur=(art_,p)=>{
   if(art_==='challenge')return[p<=8?3:p<=16?4:p<=32?5:p<=64?6:7,0];
   if(art_==='cup')return p<=8?[3,0]:p<=12?[4,4]:p<=20?[5,4]:p<=32?[5,8]:[p<=64?6:p<=128?7:p<=256?8:9,8];
   return[p>=2000?14:p>=1000?13:12,8]};
-const sw={art:'cup',spieler:24,runden:5,cut:8,s:2,n:0,u:0,wr:50,tie:8,name:'',info:''};
+const sw={art:'cup',spieler:24,runden:5,cut:8,s:2,n:0,u:0,wr:50,tie:8,name:'',info:'',bilder:[],erg:{}};
+const MERKEN='hw_turnier';
+try{Object.assign(sw,JSON.parse(localStorage.getItem(MERKEN))||{},{info:''})}catch(e){}
+const merk=()=>{try{localStorage.setItem(MERKEN,JSON.stringify(sw))}catch(e){}};
+const offen_=new Set();
+
+// --- Text aus Foto oder Eingabefeld in Paarungen zerlegen ---
+const putz=x=>x.replace(/\b(vs\.?|table|tisch)\b/gi,' ').replace(/\([^)]*\)/g,' ').replace(/[^\p{L}\s'.\-]/gu,' ').replace(/(^|\s)[\-.'](?=\s|$)/g,' ').replace(/\s+/g,' ').trim();
+const istName=x=>(x.match(/\p{L}/gu)||[]).length>=3;
+function zeileLesen(z){
+  z=z.replace(/([\/\\|(]\s*)[Oo]/g,'$10').replace(/\b[Oo](\s*[\/\\|])/g,'0$1').replace(/\\/g,'/');
+  const re=/(\d{1,2})\s*[\/|]\s*(\d{1,2})\s*[\/|]\s*(\d{1,2})(\s*\(\s*\d*\s*\)?)?\)?/g;
+  const wer=[];let ab=0,m;
+  while((m=re.exec(z))&&wer.length<2){const name=putz(z.slice(ab,m.index));if(istName(name))wer.push({name,rec:[+m[1],+m[2],+m[3]]});ab=re.lastIndex}
+  if(!wer.length)return null;
+  const rest=z.slice(ab), freilos=/\bbye\b|freilos/i.test(z);
+  if(wer.length<2){const name=putz(rest.replace(/\bbye\b|freilos/gi,''));if(!freilos&&istName(name))wer.push({name,rec:null})}
+  if(freilos){wer.length=1;if(/bye|freilos/i.test(wer[0].name))return null}
+  return{a:wer[0],b:wer[1]||null,bye:freilos};
+}
+const zeigZeile=p=>{const e=x=>x.name+(x.rec?' '+x.rec.join('/'):'');return e(p.a)+(p.b?' - '+e(p.b):p.bye?' - BYE':'')};
+const paare=b=>b.text.split('\n').map(zeileLesen).filter(Boolean);
+
+// --- Alle Fotos zu Spielern, Runden und Gegnern zusammensetzen ---
+const glatt=x=>x.toLowerCase().normalize('NFD').replace(/[^a-z]/g,'');
+function abstand(a,b){let v=[...Array(b.length+1).keys()];for(let i=1;i<=a.length;i++){let d=v[0];v[0]=i;for(let j=1;j<=b.length;j++){const t_=v[j];v[j]=Math.min(v[j]+1,v[j-1]+1,d+(a[i-1]===b[j-1]?0:1));d=t_}}return v[b.length]}
+const aehnlich=(a,b)=>a===b||abstand(a,b)<=(Math.min(a.length,b.length)>=9?2:Math.min(a.length,b.length)>=5?1:0);
+function turnier(){
+  const liste=[], runden={};
+  const finde=(name,r)=>{const k=glatt(name);let i=liste.findIndex(p=>p.k===k);if(i<0)i=liste.findIndex(p=>!(r in p.geg)&&!p.frei.has(r)&&aehnlich(p.k,k));if(i<0){liste.push({k,name,rec:[0,0,0],stand:0,geg:{},frei:new Set()});i=liste.length-1}return i};
+  for(const b of [...sw.bilder].sort((a,b)=>a.runde-b.runde))for(const p of paare(b)){
+    const r=b.runde, z=runden[r]??=[], a=finde(p.a.name,r), c=p.b?finde(p.b.name,r):-1;
+    if(a===c||z.some(x=>x.a===a||x.b===a||(c>=0&&(x.a===c||x.b===c))))continue;
+    z.push({a,b:c});
+    for(const[i,x]of[[a,p.a],[c,p.b]])if(i>=0&&x.rec&&r>=liste[i].stand){liste[i].rec=[...x.rec];liste[i].stand=r}
+    if(c>=0){liste[a].geg[r]=c;liste[c].geg[r]=a}else liste[a].frei.add(r);
+  }
+  const akt=Math.max(0,...Object.keys(runden).map(Number));
+  // Freilose und eingetragene Ergebnisse der laufenden Runde verbuchen
+  for(const m of runden[akt]||[]){
+    const e=m.b<0?1:sw.erg[akt+':'+liste[m.a].k];
+    m.fertig=e!==undefined;
+    if(!m.fertig)continue;
+    liste[m.a].rec[e===1?0:e===2?1:2]++;
+    if(m.b>=0)liste[m.b].rec[e===2?0:e===1?1:2]++;
+  }
+  const da=new Set((runden[akt]||[]).flatMap(m=>[m.a,m.b]));
+  liste.forEach((p,i)=>p.weg=akt>1&&!da.has(i)&&da.size>=liste.length*.8);
+  const nach=glatt(sw.name);
+  let ich=nach?liste.findIndex(p=>p.k===nach):-1;
+  if(ich<0&&nach)ich=liste.findIndex(p=>aehnlich(p.k,nach));
+  if(ich<0&&nach.length>=4){const t_=liste.map((p,i)=>p.k.includes(nach)?i:-1).filter(i=>i>=0);if(t_.length===1)ich=t_[0]}
+  const fertig=r=>r<akt||(r===akt&&(runden[akt]||[]).every(m=>m.fertig));
+  return{liste,runden,akt,ich,fertig,fehlen:Array.from({length:Math.max(0,akt-1)},(_,i)=>i+1).filter(r=>!runden[r])};
+}
+const punkte=r=>3*r[0]+r[2];
+// Offiziell: Siege / gespielte Runden (ohne Freilose), mindestens 25 %, Ausgestiegene höchstens 75 %
+const quote=p=>{const spiele=p.rec[0]+p.rec[1]+p.rec[2]-p.frei, q=spiele>0?(p.rec[0]-p.frei)/spiele:0;return Math.min(p.weg?.75:1,Math.max(.25,q))};
+const schnitt=a=>a.length?a.reduce((x,y)=>x+y,0)/a.length:0;
+function wertung(t_){
+  const p=t_.liste.map(x=>({rec:x.rec,weg:x.weg,frei:x.frei.size,geg:Object.entries(x.geg).filter(([r,o])=>+r<t_.akt||(t_.runden[r].find(m=>m.a===o||m.b===o)?.fertig)).map(([,o])=>o)}));
+  const q=p.map(quote), owp=p.map(x=>schnitt(x.geg.map(o=>q[o]))), oowp=p.map(x=>schnitt(x.geg.map(o=>owp[o])));
+  const rang=[...p.keys()].sort((a,b)=>punkte(p[b].rec)-punkte(p[a].rec)||owp[b]-owp[a]||oowp[b]-oowp[a]);
+  return{q,owp,oowp,rang};
+}
+
+// --- Restturnier mehrfach durchspielen: meine nächste offene Partie fest auf Sieg, Niederlage oder ID ---
+function simuliere(t_,laeufe=1500){
+  const w=sw.wr/100, u=sw.tie/100, N=t_.liste.length, ich=t_.ich;
+  const start=t_.liste.map(p=>({rec:p.rec,weg:p.weg,frei:p.frei.size,geg:Object.entries(p.geg).filter(([r,o])=>+r<t_.akt||(t_.runden[r].find(m=>m.a===o||m.b===o)?.fertig)).map(([,o])=>o)}));
+  const jetzt=(t_.runden[t_.akt]||[]).filter(m=>!m.fertig);
+  const erste=jetzt.length?t_.akt:t_.akt+1;
+  if(erste>sw.runden)return null;
+  const erg={};
+  for(const[fall,aus]of[['s',1],['n',2],['u',0]]){
+    const plaetze=erg[fall]=new Array(N+1).fill(0);
+    for(let l=0;l<laeufe;l++){
+      const p=start.map(x=>({rec:[...x.rec],weg:x.weg,frei:x.frei,geg:[...x.geg]}));
+      let meine=true;
+      const spiele=(a,b)=>{
+        const mein=a===ich||b===ich;let e;
+        if(mein&&meine){meine=false;e=aus===0?0:(a===ich)===(aus===1)?1:2}
+        else{const z=Math.random(), qa=mein?(a===ich?w:1-w):.5;e=z<u?0:(z-u)/(1-u)<qa?1:2}
+        p[a].rec[e===1?0:e===2?1:2]++;p[b].rec[e===2?0:e===1?1:2]++;p[a].geg.push(b);p[b].geg.push(a);
+      };
+      for(let r=erste;r<=sw.runden;r++){
+        if(r===t_.akt){for(const m of jetzt)spiele(m.a,m.b);continue}
+        const reihe=[...p.keys()].filter(i=>!p[i].weg).map(i=>[punkte(p[i].rec)+Math.random(),i]).sort((a,b)=>b[0]-a[0]).map(x=>x[1]);
+        for(let i=0;i+1<reihe.length;i+=2)spiele(reihe[i],reihe[i+1]);
+        if(reihe.length%2){const i=reihe.at(-1);p[i].rec[0]++;p[i].frei++}
+      }
+      const q=p.map(quote), owpC=[], owp=i=>owpC[i]??=schnitt(p[i].geg.map(o=>q[o])), oowp=i=>schnitt(p[i].geg.map(owp));
+      const mp=punkte(p[ich].rec);let vor=0,mo,moo;
+      for(let i=0;i<N;i++){
+        if(i===ich)continue;const x=punkte(p[i].rec);
+        if(x>mp)vor++;
+        else if(x===mp){mo??=owp(ich);const o=owp(i);if(o>mo)vor++;else if(o===mo){moo??=oowp(ich);const oo=oowp(i);if(oo>moo||(oo===moo&&Math.random()<.5))vor++}}
+      }
+      plaetze[vor+1]++;
+    }
+  }
+  return{runde:erste,top:(fall,k)=>erg[fall].slice(1,k+1).reduce((a,x)=>a+x,0)/laeufe};
+}
+
+// --- Schätzung ohne Fotos aus der Punkteverteilung ---
 const fak=[0];for(let i=1;i<=30;i++)fak[i]=fak[i-1]+Math.log(i);
 const vert=(r_,w,u)=>{const z={};for(let a=0;a<=r_;a++)for(let b=0;a+b<=r_;b++){const c=r_-a-b,p=Math.exp(fak[r_]-fak[a]-fak[b]-fak[c])*w**a*u**b*Math.max(0,1-w-u)**c;z[3*a+b]=(z[3*a+b]||0)+p}return z};
+
 function rechner(){
-  const u=sw.tie/100, feld=vert(sw.runden,(1-u)/2,u), rest=Math.max(0,sw.runden-sw.s-sw.n-sw.u), jetzt=3*sw.s+sw.u, w=sw.wr/100*(1-u);
+  const lokal=sw.art!=='regional', t_=lokal&&sw.bilder.length?turnier():null;
+  if(t_&&t_.liste.length>1){
+    sw.spieler=t_.liste.length;
+    [sw.runden,sw.cut]=struktur(sw.art,sw.spieler);
+    if(sw.rundenHand)sw.runden=sw.rundenHand;
+    sw.runden=Math.max(sw.runden,t_.akt);
+    if(t_.ich>=0)[sw.s,sw.n,sw.u]=t_.liste[t_.ich].rec;
+  }
+  const u=sw.tie/100, w=sw.wr/100*(1-u), rest=Math.max(0,sw.runden-sw.s-sw.n-sw.u), jetzt=3*sw.s+sw.u;
+  const feld=vert(sw.runden,(1-u)/2,u);
   const grenze=platz=>{let ueber=0;for(let pt=3*sw.runden;pt>=0;pt--){const x=(feld[pt]||0)*sw.spieler;if(ueber+x>=platz)return[pt,x?(platz-ueber)/x:1];ueber+=x}return[0,1]};
   const chance=(start,r_,[gr,anteil])=>Object.entries(vert(r_,w,u)).reduce((a,[x,p])=>{const pt=start+ +x;return a+(pt>gr?p:pt===gr?p*Math.min(1,anteil):0)},0);
-  const ziele=CP[sw.art].filter(z=>sw.spieler>=z[1]&&z[0]<sw.spieler).map((z,i,a)=>({t:`Top ${z[0]}`,platz:z[0],cp:z[2],geld:z[3]}));
-  if(sw.cut&&!ziele.some(z=>z.platz===sw.cut))ziele.push({t:`Top ${sw.cut}`,platz:sw.cut});
+  const sim=t_&&t_.ich>=0?simuliere(t_):null;
+  const cut=sw.cut||Math.min(4,sw.spieler-1);
+  const ziele=CP[sw.art].filter(z=>sw.spieler>=z[1]&&z[0]<sw.spieler).map(z=>({t:`Top ${z[0]}`,platz:z[0],cp:z[2],geld:z[3]}));
+  if(!ziele.some(z=>z.platz===cut))ziele.push({t:`Top ${cut}`,platz:cut});
   ziele.sort((a,b)=>a.platz-b.platz);
-  const zeilen=ziele.map(z=>({...z,gr:grenze(z.platz)}));
-  if(sw.art==='regional'&&sw.s+sw.n+sw.u<8)zeilen.push({t:'Day 2',gr:[16,1],day2:true});
+  if(sw.art==='regional'&&sw.s+sw.n+sw.u<8)ziele.push({t:'Day 2',day2:true});
+  // werte = [bei Sieg, bei Niederlage, bei ID/Unentschieden]
+  const rechne=z=>{
+    const gr=z.day2?[16,1]:grenze(z.platz), r_=z.day2?8-sw.s-sw.n-sw.u:rest;
+    let werte=null, gesamt;
+    if(!sim&&!z.day2&&t_&&t_.ich>=0&&t_.akt>=sw.runden&&t_.fertig(t_.akt))return{...z,gr,r_:0,werte,gesamt:wertung(t_).rang.indexOf(t_.ich)<z.platz?1:0};
+    if(sim&&!z.day2){werte=['s','n','u'].map(f=>sim.top(f,z.platz));gesamt=w*werte[0]+u*werte[2]+(1-w-u)*werte[1]}
+    else{if(r_>0)werte=[3,0,1].map(x=>chance(jetzt+x,r_-1,gr));gesamt=chance(jetzt,r_,gr)}
+    return{...z,gr,r_,werte,gesamt};
+  };
+  const zeilen=ziele.map(rechne), haupt=zeilen.find(z=>z.platz===cut)||zeilen[0];
   const pz=x=>`${(x*100).toFixed(0)} %`;
-  const html_=zeilen.map(z=>{const r_=z.day2?8-sw.s-sw.n-sw.u:rest, fehlt=z.gr[0]-jetzt;
-    const noetig=fehlt<=0?'✓':fehlt>3*r_?'✕':`${Math.floor(fehlt/3)} ${L('S','W')}${fehlt%3?` + ${fehlt%3} ${L('U','T')}`:''}`;
-    const nach=r_>0?[3,1,0].map(x=>chance(jetzt+x,r_-1,z.gr)):null;
-    const id=nach&&nach[1]>=.97?`<span class="ja">${L('ID reicht','ID is safe')}</span>`:nach&&nach[1]>=.8?L('ID riskant','ID risky'):nach?L('spielen','play'):'–';
-    return `<tr><td><b>${z.t}</b>${sw.cut&&z.platz===sw.cut?' (Top Cut)':''}${z.cp?`<br><small>${z.cp} CP${z.geld?` · $${z.geld.toLocaleString()}`:''}</small>`:''}</td><td>${z.day2?'16':'≈ '+z.gr[0]}</td><td>${noetig}</td><td><b>${pz(chance(jetzt,r_,z.gr))}</b></td><td>${nach?nach.map(pz).join(' / '):'–'}</td><td>${id}</td></tr>`}).join('');
-  const feld_=(k,text)=>`<label>${text} <input type="number" min="0" data-tk="${k}" value="${sw[k]}"></label>`;
+  const runde=sim?sim.runde:sw.s+sw.n+sw.u+1;
+
+  const karten=haupt?.werte?`<h3>${L('Runde','Round')} ${Math.min(runde,sw.runden)}: ${L('Chance auf','Chance for')} Top ${cut}${sw.cut?' (Top Cut)':''}</h3>
+    <div class="tk3">${[[L('Sieg','Win'),0,'#1f9d55'],['ID',2,'#c98a0c'],[L('Niederlage','Loss'),1,'#c0392b']].map(([name,i,f])=>`<div style="background:${f}"><span>${name}</span><b>${pz(haupt.werte[i])}</b></div>`).join('')}</div>
+    <p><small>${sim?L('Aus deinen Paarungen durchgespielt, mit Tiebreakern.','Simulated from your pairings, including tiebreakers.'):L('Schätzung ohne Tiebreaker.','Estimate without tiebreakers.')}</small></p>`:'';
+
+  const tabelle=zeilen.map(z=>{const fehlt=z.gr[0]-jetzt;
+    const noetig=fehlt<=0?'✓':fehlt>3*z.r_?'✕':`${Math.floor(fehlt/3)} ${L('S','W')}${fehlt%3?` + ${fehlt%3} ${L('U','T')}`:''}`;
+    const id=!z.werte?'–':z.werte[2]>=.97?`<span class="ja">${L('ID reicht','ID is safe')}</span>`:z.werte[2]>=.8?L('ID riskant','ID risky'):L('spielen','play');
+    return `<tr><td><b>${z.t}</b>${sw.cut&&z.platz===sw.cut?' (Top Cut)':''}${z.cp?`<br><small>${z.cp} CP${z.geld?` · $${z.geld.toLocaleString()}`:''}</small>`:''}</td><td>${noetig}</td><td><b>${pz(z.gesamt)}</b></td><td>${z.werte?z.werte.map(pz).join(' / '):'–'}</td><td>${id}</td></tr>`});
+
+  // Bilder
+  let fotos='';
+  if(lokal){
+    const namen=t_?t_.liste.map(p=>p.name).sort():[];
+    fotos=`<p><input data-tk="name" list="tknamen" placeholder="${L('Dein Name auf der Paarungsliste','Your name on the pairings')}" value="${esc(sw.name)}"><datalist id="tknamen">${namen.map(n_=>`<option value="${esc(n_)}">`).join('')}</datalist></p>
+    <p><label class="tkbtn">📷 ${L('Paarungsfotos hinzufügen','Add pairing photos')}<input type="file" accept="image/*" multiple id="foto" hidden></label></p>
+    ${sw.info?`<p>${esc(sw.info)}</p>`:''}
+    ${[...sw.bilder].sort((a,b)=>a.runde-b.runde).map(b=>`<div class="tkdatei"><div>${b.mini?`<img src="${b.mini}" alt="">`:'📄'}<span><b>${esc(b.datei)}</b><br><small>${paare(b).length} ${L('Paarungen erkannt','pairings read')}</small></span>
+      <select data-runde="${b.id}">${Array.from({length:Math.max(12,b.runde)},(_,i)=>`<option value="${i+1}" ${i+1===b.runde?'selected':''}>${L('Runde','Round')} ${i+1}</option>`).join('')}</select>
+      <button data-weg="${b.id}" aria-label="${L('Entfernen','Remove')}">✕</button></div>
+      <details data-auf="${b.id}" ${offen_.has(b.id)?'open':''}><summary>${L('Erkannten Text prüfen und korrigieren','Check and correct the text')}</summary><textarea data-text="${b.id}" rows="8" spellcheck="false">${esc(b.text)}</textarea><small>${L('Eine Paarung pro Zeile: Name 2/0/0 - Name 1/1/0 (Siege/Niederlagen/Unentschieden)','One pairing per line: Name 2/0/0 - Name 1/1/0 (wins/losses/ties)')}</small></details></div>`).join('')}
+    ${sw.bilder.length?`<p><button data-allesweg="1">${L('Alle Bilder entfernen (neues Turnier)','Remove all photos (new event)')}</button></p>`:''}`;
+  }
+
+  // Ergebnisse der laufenden Runde, Gegner und Standings
+  let stand='';
+  if(t_&&t_.liste.length>1){
+    const W=wertung(t_), P=t_.liste, rec=i=>P[i].rec.join('/'), ich=t_.ich;
+    const offen=(t_.runden[t_.akt]||[]).filter(m=>m.b>=0).sort((a,b)=>((b.a===ich||b.b===ich)?1:0)-((a.a===ich||a.b===ich)?1:0));
+    if(t_.fehlen.length)stand+=`<p class="tkwarn">⚠️ ${L('Es fehlen Fotos von Runde','Photos missing for round')} ${t_.fehlen.join(', ')}. ${L('Die Gegner-Winrates sind sonst unvollständig.','Opponent win rates are incomplete without them.')}</p>`;
+    if(sw.name.trim()&&ich<0)stand+=`<p class="tkwarn">⚠️ ${L('Dein Name wurde in den Paarungen nicht gefunden.','Your name was not found in the pairings.')}</p>`;
+    if(!sw.name.trim())stand+=`<p class="tkwarn">⚠️ ${L('Trage oben deinen Namen ein.','Enter your name above.')}</p>`;
+    if(ich>=0){
+      const meine=Object.entries(P[ich].geg);
+      stand+=`<h3>${L('Meine Gegner','My opponents')}</h3><p>${L('Mein OWP','My OWP')}: <b>${pz(W.owp[ich])}</b> · OOWP: <b>${pz(W.oowp[ich])}</b> · ${L('Platz','Place')} <b>${W.rang.indexOf(ich)+1}</b></p>`
+        +tab([L('Runde','Round'),L('Gegner','Opponent'),L('S/N/U','W/L/T'),'Winrate',L('Dessen OWP','Their OWP')],meine.map(([r,o])=>`<tr><td>${r}</td><td>${esc(P[o].name)}</td><td>${rec(o)}</td><td>${pz(W.q[o])}</td><td>${pz(W.owp[o])}</td></tr>`));
+    }
+    if(offen.length)stand+=`<details data-auf="erg" ${offen_.has('erg')?'open':''}><summary>${L('Ergebnisse von Runde','Results of round')} ${t_.akt} ${L('eintragen','(tap the result)')}</summary>${offen.map(m=>{const k=t_.akt+':'+P[m.a].k, e=sw.erg[k];return `<div class="tkerg">${[[1,esc(P[m.a].name)],[0,'ID'],[2,esc(P[m.b].name)]].map(([v,x])=>`<button data-erg="${esc(k)}" data-v="${v}" class="${e===v?'an':''}">${x}</button>`).join('')}</div>`}).join('')}</details>`;
+    stand+=`<h3>${L('Standings und Tiebreaker','Standings and tiebreakers')}</h3>`
+      +tab(['#',L('Spieler','Player'),L('S/N/U','W/L/T'),L('Punkte','Points'),'OWP','OOWP'],W.rang.map((i,n_)=>`<tr class="${i===ich?'ich':''}${sw.cut&&n_+1===sw.cut?' cut':''}"><td>${n_+1}</td><td>${esc(P[i].name)}${P[i].weg?' (drop)':''}</td><td>${rec(i)}</td><td>${punkte(P[i].rec)}</td><td>${(W.owp[i]*100).toFixed(2)} %</td><td>${(W.oowp[i]*100).toFixed(2)} %</td></tr>`))
+      +`<p><small>${L('Sortiert nach Punkten (Sieg 3, Unentschieden 1, Niederlage 0), dann OWP, dann OOWP. Winrate eines Gegners = Siege durch gespielte Runden, mindestens 25 %, Freilose zählen nicht.','Sorted by points (win 3, tie 1, loss 0), then OWP, then OOWP. An opponent’s win rate = wins divided by rounds played, at least 25 %, byes ignored.')}</small></p>`;
+  }
+
+  const feld_=(k,text,fest)=>`<label>${text} <input type="number" min="0" data-tk="${k}" value="${sw[k]}" ${fest?'readonly':''}></label>`;
+  const autoS=!!(t_&&t_.ich>=0);
   box.innerHTML=`<div class="tk"><h2>🧮 ${L('Turnierrechner','Tournament calculator')}</h2>
   <p>${[['regional','Regional'],['cup','League Cup'],['challenge','League Challenge']].map(([k,x])=>`<button data-art="${k}" class="${sw.art===k?'an':''}">${x}</button>`).join(' ')}</p>
-  ${sw.art!=='regional'?`<p><input data-tk="name" placeholder="${L('Dein Name auf der Paarungsliste','Your name on the pairings')}" value="${esc(sw.name)}"> <label>📷 ${L('Foto der Paarungen','Photo of pairings')} <input type="file" accept="image/*" id="foto"></label></p><p>${esc(sw.info)}</p>`:''}
-  ${feld_('spieler',L('Spieler','Players'))}${feld_('runden',L('Swiss-Runden','Swiss rounds'))}${feld_('s',L('Siege','Wins'))}${feld_('n',L('Niederlagen','Losses'))}${feld_('u',L('Unentschieden','Ties'))}${feld_('wr',L('Deine Winrate %','Your win rate %'))}</div>
-  <p>${L('Runde','Round')} ${Math.min(sw.runden,sw.s+sw.n+sw.u+1)} / ${sw.runden} · ${sw.cut?'Top Cut: Top '+sw.cut:L('kein Top Cut','no top cut')}</p>`
-  +tab([L('Ziel','Goal'),L('Punkte','Points'),L('Dir fehlen','You need'),L('Chance','Chance'),L('Diese Runde: S / U / N','This round: W / T / L'),'ID?'],[html_])
-  +`<p><small>${L('Schätzung aus der Punkteverteilung, ohne Tiebreaker und Drops. ID nur, wenn der Gegner zustimmt. Regional: Rundenzahl nach Day 2 bitte selbst prüfen.','Estimate from the point distribution, ignoring tiebreakers and drops. ID needs your opponent’s agreement. Regionals: check the number of day-2 rounds.')}</small></p>`;
+  ${fotos}
+  <div>${feld_('spieler',L('Spieler','Players'),!!t_)}${feld_('runden',L('Swiss-Runden','Swiss rounds'))}${feld_('s',L('Siege','Wins'),autoS)}${feld_('n',L('Niederlagen','Losses'),autoS)}${feld_('u',L('Unentschieden','Ties'),autoS)}${feld_('wr',L('Deine Winrate %','Your win rate %'))}</div>
+  <p>${L('Bilanz','Record')} ${sw.s}/${sw.n}/${sw.u} = ${jetzt} ${L('Punkte','points')} · ${sw.cut?'Top Cut: Top '+sw.cut:L('kein Top Cut','no top cut')}</p>
+  ${karten}<h3>${L('Alle Ziele','All goals')}</h3>`
+  +tab([L('Ziel','Goal'),L('Dir fehlen','You need'),L('Chance','Chance'),L('Diese Runde: S / N / U','This round: W / L / T'),'ID?'],tabelle)
+  +`<p><small>${L('Schätzungen. ID nur, wenn der Gegner zustimmt.','Estimates. ID needs your opponent’s agreement.')}${lokal?'':' '+L('Regional: Rundenzahl nach Day 2 bitte selbst prüfen.','Regionals: check the number of day-2 rounds.')}</small></p>${stand}</div>`;
+  merk();
 }
+const neu=()=>{if(tool==='swiss')rechner()};
+// erst nach dem Verlassen des Feldes neu zeichnen
+const spaeter=()=>setTimeout(neu);
 const stell=()=>{[sw.runden,sw.cut]=struktur(sw.art,sw.spieler)};
+
+// --- Foto lesen ---
 function skript(src){return new Promise((ok,nein)=>{const e=document.createElement('script');e.src=src;e.onload=ok;e.onerror=nein;document.head.append(e)})}
-async function lies(datei){
-  if(!sw.name.trim()){sw.info=L('Bitte zuerst deinen Namen eintragen.','Enter your name first.');return rechner()}
-  sw.info=L('Foto wird gelesen …','Reading photo …');rechner();
-  try{if(!window.Tesseract)await skript('https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js');
-    const text=(await Tesseract.recognize(datei,'eng')).data.text, zeilen=text.split('\n');
-    const tische=zeilen.map(z=>+(z.match(/^\s*(\d{1,3})\b/)||[])[1]).filter(x=>x>0&&x<200);
-    const nach=sw.name.trim().split(/\s+/)[0].toLowerCase(), z=zeilen.find(x=>x.toLowerCase().includes(nach));
-    const m=z&&z.slice(z.toLowerCase().indexOf(nach)).match(/(\d)\s*[\/\-]\s*(\d)\s*[\/\-]\s*(\d)/);
-    if(tische.length){sw.spieler=Math.max(...tische)*2;stell()}
-    if(m){[sw.s,sw.n,sw.u]=[+m[1],+m[2],+m[3]]}
-    sw.info=m?L(`Erkannt: ${m[1]}/${m[2]}/${m[3]}, ca. ${sw.spieler} Spieler. Bitte prüfen!`,`Read: ${m[1]}/${m[2]}/${m[3]}, about ${sw.spieler} players. Please check!`):L('Name oder Bilanz nicht erkannt, bitte selbst eintragen.','Name or record not recognised, please enter it.');
-  }catch(e){sw.info=L('Foto konnte nicht gelesen werden.','Could not read the photo.')}
-  rechner();
+async function aufbereiten(datei){
+  const bild=await createImageBitmap(datei), f=Math.min(3,2200/bild.width,3200/bild.height);
+  const c=document.createElement('canvas');c.width=bild.width*f;c.height=bild.height*f;
+  const x=c.getContext('2d');x.filter='grayscale(1) contrast(1.35)';x.drawImage(bild,0,0,c.width,c.height);
+  const m=document.createElement('canvas');m.width=64;m.height=Math.min(96,64*bild.height/bild.width);m.getContext('2d').drawImage(bild,0,0,m.width,m.height);
+  return{gross:c,mini:m.toDataURL('image/jpeg',.7)};
 }
-box.addEventListener('change',e=>{const x=e.target;if(x.id==='foto'&&x.files[0])return void lies(x.files[0]);const k=x.dataset.tk;if(!k)return;sw[k]=k==='name'?x.value:Math.max(0,+x.value||0);if(k==='spieler'){sw.spieler=Math.min(10000,Math.max(4,sw.spieler));stell()}if(k==='runden')sw.runden=Math.min(30,sw.runden)});
-box.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.mx)anz=+b.dataset.mx;if(b.dataset.art){sw.art=b.dataset.art;sw.spieler=sw.art==='regional'?1500:sw.art==='cup'?24:16;sw.info='';stell()}});
+let leser=null;
+async function lies(dateien){
+  try{
+    sw.info=L('Fotos werden gelesen … (beim ersten Mal etwas länger)','Reading photos … (slower the first time)');neu();
+    if(!window.Tesseract)await skript('https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js');
+    if(!leser){const w_=await Tesseract.createWorker(['eng','deu']);await w_.setParameters({tessedit_pageseg_mode:'6'});leser=w_}
+    let leer=0;
+    for(const d of dateien){
+      const{gross,mini}=await aufbereiten(d), text=(await leser.recognize(gross)).data.text;
+      const gefunden=text.split('\n').map(zeileLesen).filter(Boolean);
+      const im=text.match(/(?:round|runde)\s*:?\s*(\d{1,2})\b/i);
+      const gespielt=Math.max(0,...gefunden.flatMap(p=>[p.a,p.b]).filter(x=>x?.rec).map(x=>x.rec[0]+x.rec[1]+x.rec[2]));
+      if(!gefunden.length)leer++;
+      sw.bilder.push({id:Date.now().toString(36)+Math.random().toString(36).slice(2,6),datei:d.name,runde:im?+im[1]:gespielt+1,text:gefunden.length?gefunden.map(zeigZeile).join('\n'):text,mini});
+      neu();
+    }
+    sw.info=leer?L('Auf mindestens einem Foto wurden keine Paarungen erkannt. Bitte Text korrigieren oder neu fotografieren.','No pairings found on at least one photo. Correct the text or take a new photo.'):L('Fertig. Bitte kurz prüfen, ob Namen und Bilanzen stimmen.','Done. Please check names and records.');
+  }catch(e){console.warn(e);sw.info=L('Foto konnte nicht gelesen werden. Bitte Internetverbindung prüfen.','Could not read the photo. Please check your connection.')}
+  neu();
+}
+box.addEventListener('toggle',e=>{const k=e.target.dataset?.auf;if(k)e.target.open?offen_.add(k):offen_.delete(k)},true);
+box.addEventListener('change',e=>{const x=e.target;
+  if(x.id==='foto'){if(x.files.length)lies([...x.files]);return}
+  if(x.dataset.runde){sw.bilder.find(b=>b.id===x.dataset.runde).runde=+x.value;return void spaeter()}
+  if(x.dataset.text){sw.bilder.find(b=>b.id===x.dataset.text).text=x.value;return void spaeter()}
+  const k=x.dataset.tk;if(!k)return;
+  sw[k]=k==='name'?x.value:Math.max(0,+x.value||0);
+  if(k==='spieler'){sw.spieler=Math.min(10000,Math.max(4,sw.spieler));stell()}
+  if(k==='runden')sw.rundenHand=sw.runden=Math.min(30,Math.max(1,sw.runden));
+  if(k==='wr')sw.wr=Math.min(100,sw.wr);
+  spaeter()});
+box.addEventListener('click',e=>{const b=e.target.closest('button');if(!b||tool!=='swiss'&&!b.dataset.mx)return;
+  if(b.dataset.mx){anz=+b.dataset.mx;if(tool==='matrix')matrix();return}
+  if(b.dataset.art){sw.art=b.dataset.art;sw.spieler=sw.art==='regional'?1500:sw.art==='cup'?24:16;sw.info='';sw.rundenHand=0;stell()}
+  else if(b.dataset.weg){sw.bilder=sw.bilder.filter(x=>x.id!==b.dataset.weg);sw.info=''}
+  else if(b.dataset.allesweg){if(!b.dataset.sicher){b.dataset.sicher=1;b.textContent=L('Wirklich alle entfernen? Nochmal tippen','Really remove all? Tap again');return}sw.bilder=[];sw.erg={};sw.info='';sw.rundenHand=0;[sw.s,sw.n,sw.u]=[0,0,0];stell()}
+  else if(b.dataset.erg){const k=b.dataset.erg,v=+b.dataset.v;sw.erg[k]===v?delete sw.erg[k]:sw.erg[k]=v}
+  else return;
+  neu()});
 const vorher=tools;tools=function(){if(tool==='matrix')return matrix();if(tool==='swiss')return rechner();vorher()};}
-</script></body></html>
+</script><style>
+.tk3{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}.tk3 div{border-radius:14px;padding:12px 6px;text-align:center;color:#fff}.tk3 span{display:block;font-size:13px}.tk3 b{font-size:28px}
+.tkbtn{display:inline-block;cursor:pointer;border:1px solid var(--ak);border-radius:99px;padding:11px 18px;font-weight:700}
+.tkdatei{border:1px solid var(--li);border-radius:12px;padding:8px;margin:0 0 8px}.tkdatei>div{display:flex;gap:8px;align-items:center}.tkdatei span{flex:1;min-width:0;overflow-wrap:anywhere}.tkdatei button{flex:none}.tkdatei img{width:40px;border-radius:6px}
+.tkdatei select{width:auto!important;flex:none!important}.tk textarea{width:100%;box-sizing:border-box;font:13px/1.5 monospace;background:#0006;color:inherit;border:1px solid var(--li);border-radius:8px;padding:8px}
+.tkerg{display:grid;grid-template-columns:1fr auto 1fr;gap:4px;margin:4px 0}.tkerg button{min-width:0;overflow-wrap:anywhere}
+.tk tr.ich td{background:#ffd54a33;font-weight:700}.tk tr.cut td{border-bottom:3px solid var(--ak)}.tk input[readonly]{opacity:.65}.tkwarn{color:#ffd54a}
+</style></body></html>
