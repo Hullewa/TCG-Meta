@@ -52,7 +52,7 @@ jobs:
           tar -czf daten.tar.gz cache
           gh release view daten >/dev/null 2>&1 || gh release create daten --title "Datenarchiv" --notes "Automatisch erzeugt"
           gh release upload daten daten.tar.gz --clobber
-      - run: mkdir site && cp *.html daten.js jp.js site/
+      - run: mkdir site && cp *.html *.png daten.js jp.js site/
       - uses: actions/upload-pages-artifact@v5
         with: { path: site }
       - uses: actions/deploy-pages@v5
