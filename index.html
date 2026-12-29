@@ -1268,7 +1268,7 @@ const offen_=new Set();
 
 // --- Text aus Foto oder Eingabefeld in Paarungen zerlegen ---
 const TRENNER=/(?<!\p{L})(?:[gq9]e[gq9]e[nm]|vs\.?|versus)(?!\p{L})/giu;
-const putz=x=>x.replace(TRENNER,' ').replace(/\b(table|tisch)\b/gi,' ').replace(/\([^)]*\)/g,' ').replace(/[^\p{L}\s'.\-]/gu,' ').replace(/(^|\s)[\-.'](?=\s|$)/g,' ').replace(/\s+/g,' ').trim().replace(/^(\p{L}\s)+/u,'');
+const putz=x=>x.replace(TRENNER,' ').replace(/\b(table|tisch)\b/gi,' ').replace(/\([^)]*\)/g,' ').replace(/[^\p{L}\s'.\-]/gu,' ').replace(/(^|\s)[\-.'](?=\s|$)/g,' ').replace(/\s+/g,' ').trim().replace(/^(\p{L}\s)+/u,'').replace(/^(\p{Ll}{1,3}\s+)+(?=\p{Lu})/u,'').replace(/^[\s.'\-]+/,'');
 const istName=x=>(x.match(/\p{L}/gu)||[]).length>=3;
 const BILANZ='(\\d{1,2})\\s*[\\/|]\\s*(\\d{1,2})\\s*[\\/|]\\s*(\\d{1,2})(\\s*\\(\\s*\\d*\\s*\\)?)?\\)?';
 function seite(x){const m=x.match(new RegExp(BILANZ)), name=putz((m?x.slice(0,m.index):x).replace(/\bbye\b|freilos/gi,''));return istName(name)?{name,rec:m?[+m[1],+m[2],+m[3]]:null}:null}
@@ -1323,23 +1323,24 @@ function zusammenfuehren(alle_){
   return eindeutig(gruppen.filter(gut).sort((a,b)=>b.d.size-a.d.size).map(g=>({a:seite_(g,'a'),b:seite_(g,'b'),bye:g.alle[0].bye})));
 }
 function turnier(){
-  const liste=[], runden={}, hand=new Set();
+  const liste=[], runden={}, hand=new Set(), davor={}, blatt={};
   const finde=(x,r)=>{const k=glatt(x.name);let i=liste.findIndex(p=>p.k===k);if(i<0)i=liste.findIndex(p=>!(r in p.geg)&&!p.frei.has(r)&&aehnlich(p.k,k));
-    if(i<0){liste.push({k,name:x.name,rec:[0,0,0],geg:{},frei:new Set(),roh:new Set()});i=liste.length-1}
-    liste[i].roh.add(x.roh||k);return i};
+    if(i<0){liste.push({k,name:x.name,rec:[0,0,0],geg:{},frei:new Set(),roh:new Set(),schreib:[]});i=liste.length-1}
+    liste[i].roh.add(x.roh||k);liste[i].schreib.push(x.name);return i};
   for(const n_ of sw.extra)finde({name:sw.alias[glatt(n_)]||n_,roh:glatt(n_)},0);
   for(const r of [...new Set(sw.bilder.map(b=>b.runde))].sort((a,b)=>a-b)){
     const blaetter=sw.bilder.filter(b=>b.runde===r).sort((a,b)=>!!a.hand-!!b.hand);
     if(blaetter.every(b=>b.hand))hand.add(r);
-    const z=runden[r]=[];
+    const z=runden[r]=[];blatt[r]={};
     for(const p of eindeutig(blaetter.flatMap(paare))){
       const a=finde(p.a,r), c=p.b?finde(p.b,r):-1;
       if(a===c||z.some(x=>x.a===a||x.b===a||(c>=0&&(x.a===c||x.b===c))))continue;
       z.push({a,b:c});
       // Bilanz auf dem Ausdruck = Stand vor dieser Runde
-      for(const[i,x]of[[a,p.a],[c,p.b]])if(i>=0&&x.rec)liste[i].rec=[...x.rec];
+      for(const[i,x]of[[a,p.a],[c,p.b]])if(i>=0&&x.rec)liste[i].rec=[...(blatt[r][i]=x.rec)];
       if(c>=0){liste[a].geg[r]=c;liste[c].geg[r]=a}else liste[a].frei.add(r);
     }
+    davor[r]=liste.map(p=>[...p.rec]);
     // Freilose und eingetragene Ergebnisse dieser Runde verbuchen
     for(const m of z){
       const e=m.b<0?1:sw.erg[r+':'+liste[m.a].k];
@@ -1350,6 +1351,17 @@ function turnier(){
     }
   }
   const akt=Math.max(0,...Object.keys(runden).map(Number));
+  for(const p of liste){const top=haeufig(p.schreib);p.name=p.schreib.find(v=>glatt(v)===glatt(top)&&/[^\x00-\x7f]/.test(v))||top}
+  // Passen die Paarungen einer Runde zu den Bilanzen auf dem nächsten Ausdruck?
+  const falsch=[];
+  for(let r_=1;r_<akt;r_++){
+    const paare_=(runden[r_]||[]).filter(m=>{if(m.b<0)return false;const x=blatt[r_+1]?.[m.a],y=blatt[r_+1]?.[m.b];if(!x||!y)return false;
+      // nur prüfen, wenn der Stand vor der Runde vollständig bekannt ist
+      if([m.a,m.b].some(i=>(davor[r_][i]||[]).reduce((u,v)=>u+v,0)!==r_-1))return false;
+      const d=(n_,i)=>n_.map((v,k)=>v-(davor[r_][i]?.[k]||0)).join('');const a=d(x,m.a),b=d(y,m.b);
+      return !((a==='100'&&b==='010')||(a==='010'&&b==='100')||(a==='001'&&b==='001'))});
+    if(paare_.length)falsch.push({r:r_,paare:paare_});
+  }
   const da=new Set((runden[akt]||[]).flatMap(m=>[m.a,m.b]));
   liste.forEach((p,i)=>p.weg=akt>0&&!da.has(i)&&(hand.has(akt)||(akt>1&&da.size>=liste.length*.8)));
   const nach=glatt(sw.name);
@@ -1357,7 +1369,7 @@ function turnier(){
   if(ich<0&&nach)ich=liste.findIndex(p=>aehnlich(p.k,nach));
   if(ich<0&&nach.length>=4){const t_=liste.map((p,i)=>p.k.includes(nach)?i:-1).filter(i=>i>=0);if(t_.length===1)ich=t_[0]}
   const fertig=r=>r<akt||(r===akt&&(runden[akt]||[]).every(m=>m.fertig));
-  return{liste,runden,akt,ich,fertig,fehlen:Array.from({length:Math.max(0,akt-1)},(_,i)=>i+1).filter(r=>!runden[r])};
+  return{liste,runden,akt,ich,fertig,falsch,fehlen:Array.from({length:Math.max(0,akt-1)},(_,i)=>i+1).filter(r=>!runden[r])};
 }
 const punkte=r=>3*r[0]+r[2];
 // Offiziell: Siege / gespielte Runden (ohne Freilose), mindestens 25 %, Ausgestiegene höchstens 75 %
@@ -1526,6 +1538,7 @@ function rechner(){
     const W=wertung(t_), P=t_.liste, rec=i=>P[i].rec.join('/'), ich=t_.ich;
     const offen=(t_.runden[t_.akt]||[]).filter(m=>m.b>=0).sort((a,b)=>((b.a===ich||b.b===ich)?1:0)-((a.a===ich||a.b===ich)?1:0));
     if(t_.fehlen.length)stand+=`<p class="tkwarn">⚠️ ${L('Es fehlen Fotos von Runde','Photos missing for round')} ${t_.fehlen.join(', ')}. ${L('Die Gegner-Winrates sind sonst unvollständig.','Opponent win rates are incomplete without them.')}</p>`;
+    for(const f of t_.falsch)stand+=`<p class="tkwarn">⚠️ <b>${L('Runde','Round')} ${f.r} ${L('passt nicht zu den Bilanzen von Runde','does not match the records of round')} ${f.r+1}:</b> ${f.paare.map(m=>`${esc(P[m.a].name)} – ${esc(P[m.b].name)}`).join(', ')}. ${L('Bitte Runde','Please remove round')} ${f.r} ${L('oben mit ✕ entfernen und neu fotografieren.','above with ✕ and take the photo again.')}</p>`;
     if(sw.name.trim()&&ich<0)stand+=`<p class="tkwarn">⚠️ ${L('Dein Name wurde in den Paarungen nicht gefunden.','Your name was not found in the pairings.')}</p>`;
     if(!sw.name.trim())stand+=`<p class="tkwarn">⚠️ ${L('Trage oben deinen Namen ein.','Enter your name above.')}</p>`;
     if(offen.length&&sw.cut&&t_.akt>=sw.runden-1&&t_.akt<=sw.runden){
@@ -1535,13 +1548,13 @@ function rechner(){
     }
     if(ich>=0){
       const meine=Object.entries(P[ich].geg);
-      stand+=`<h3>${L('Meine Gegner','My opponents')}</h3><p>${L('Mein OWP','My OWP')}: <b>${pz(W.owp[ich])}</b> · OOWP: <b>${pz(W.oowp[ich])}</b> · ${L('Platz','Place')} <b>${W.rang.indexOf(ich)+1}</b></p>`
-        +tab([L('Runde','Round'),L('Gegner','Opponent'),L('S/N/U','W/L/T'),'Winrate',L('Dessen OWP','Their OWP')],meine.map(([r,o])=>`<tr><td>${r}</td><td>${esc(P[o].name)}</td><td>${rec(o)}</td><td>${pz(W.q[o])}</td><td>${pz(W.owp[o])}</td></tr>`));
+      stand+=`<h3>${L('Meine Gegner','My opponents')}</h3><p>${L('Mein OWP','My OWP')}: <b>${W.owp[ich]?pz(W.owp[ich]):'–'}</b> · OOWP: <b>${W.oowp[ich]?pz(W.oowp[ich]):'–'}</b> · ${L('Platz','Place')} <b>${W.rang.indexOf(ich)+1}</b></p>`
+        +tab([L('Runde','Round'),L('Gegner','Opponent'),L('S/N/U','W/L/T'),'Winrate',L('Dessen OWP','Their OWP')],meine.map(([r,o])=>`<tr><td>${r}</td><td>${esc(P[o].name)}</td><td>${rec(o)}</td><td>${pz(W.q[o])}</td><td>${W.owp[o]?pz(W.owp[o]):'–'}</td></tr>`));
     }
     if(offen.length)stand+=`<h3>${L('Ergebnisse Runde','Results round')} ${t_.akt}</h3><p><small>${L('Tippe auf den Sieger.','Tap the winner.')}</small></p>${offen.map(m=>{const k=t_.akt+':'+P[m.a].k, e=sw.erg[k];return `<div class="tkerg">${[[1,esc(P[m.a].name)],[0,'ID / U'],[2,esc(P[m.b].name)]].map(([v,x])=>`<button data-erg="${esc(k)}" data-v="${v}" class="${e===v?'an':''}">${x}</button>`).join('')}</div>`}).join('')}`;
     stand+=paarBereich(t_);
     stand+=`<h3>${L('Standings und Tiebreaker','Standings and tiebreakers')}</h3>`
-      +tab(['#',L('Spieler','Player'),L('S/N/U','W/L/T'),L('Punkte','Points'),'OWP','OOWP'],W.rang.map((i,n_)=>`<tr class="${i===ich?'ich':''}${sw.cut&&n_+1===sw.cut?' cut':''}"><td>${n_+1}</td><td>${esc(P[i].name)}${P[i].weg?' (drop)':''}</td><td>${rec(i)}</td><td>${punkte(P[i].rec)}</td><td>${(W.owp[i]*100).toFixed(2)} %</td><td>${(W.oowp[i]*100).toFixed(2)} %</td></tr>`))
+      +tab(['#',L('Spieler','Player'),L('S/N/U','W/L/T'),L('Punkte','Points'),'OWP','OOWP'],W.rang.map((i,n_)=>`<tr class="${i===ich?'ich':''}${sw.cut&&n_+1===sw.cut?' cut':''}"><td>${n_+1}</td><td>${esc(P[i].name)}${P[i].weg?' (drop)':''}</td><td>${rec(i)}</td><td>${punkte(P[i].rec)}</td><td>${W.owp[i]?(W.owp[i]*100).toFixed(2)+'\u00a0%':'–'}</td><td>${W.oowp[i]?(W.oowp[i]*100).toFixed(2)+'\u00a0%':'–'}</td></tr>`))
       +`<p><small>${L('Sortiert nach Punkten (Sieg 3, Unentschieden 1, Niederlage 0), dann OWP, dann OOWP. Winrate eines Gegners = Siege durch gespielte Runden, mindestens 25 %, Freilose zählen nicht.','Sorted by points (win 3, tie 1, loss 0), then OWP, then OOWP. An opponent’s win rate = wins divided by rounds played, at least 25 %, byes ignored.')}</small></p>`;
   }
 
@@ -1638,7 +1651,7 @@ function entstreifen(g,w,h){
   return o;
 }
 // Durchgänge: [längste Seite, Art] – unterschiedlicher Zoom und Filter
-const DURCHGAENGE=[[2200,'normal'],[2048,'streifen'],[1600,'streifen'],[2500,'schwarzweiss']];
+const DURCHGAENGE=[[2048,'streifen'],[2200,'normal'],[1600,'streifen'],[2500,'schwarzweiss']];
 function variante_(bild,[seite_,art_]){
   const breite=seite_*Math.min(1,bild.width/bild.height), radius=art_==='schwarzweiss'?2:0, sw_=art_==='schwarzweiss';
   const f=art_==='streifen'?Math.min(2,seite_/Math.max(bild.width,bild.height)):Math.min(3,Math.max(breite,seite_*.75)/bild.width,3400/bild.height), w=Math.round(bild.width*f), h=Math.round(bild.height*f);
@@ -1682,7 +1695,11 @@ async function lies(dateien){
         const t_=(await leser.recognize(variante_(bild,art_))).data.text;
         if(!i)text=t_;
         runde||=+(t_.match(/(?:round|runde)\s*:?\s*(\d{1,2})\b/i)||[])[1]||0;
-        laeufe.push(eindeutig(t_.split('\n').map(zeileLesen).filter(Boolean)));
+        const zeilen_=t_.split('\n').map(zeileLesen).filter(Boolean);
+        laeufe.push(eindeutig(zeilen_));
+        // Liste mit jeder Begegnung in beiden Richtungen: stimmen alle überein, ist sie sicher gelesen
+        const gleich_=(x,y)=>nah(x.name,y.name)&&x.rec.join()===y.rec.join(), voll=zeilen_.filter(p=>p.b&&p.a.rec&&p.b.rec);
+        if(voll.length>=4&&voll.length===zeilen_.length&&voll.length===2*laeufe.at(-1).length&&voll.every(p=>voll.some(q=>gleich_(p.a,q.b)&&gleich_(p.b,q.a))))break;
         // Stimmen zwei Durchgänge fast komplett überein, reicht das
         if(i){const vor=new Set(laeufe[i-1].map(zeigZeile)), n_=Math.max(vor.size,laeufe[i].length);if(n_&&laeufe[i].filter(p=>vor.has(zeigZeile(p))).length>=n_*.9)break}
       }
@@ -1690,6 +1707,8 @@ async function lies(dateien){
       const gespielt=Math.max(0,...gefunden.flatMap(p=>[p.a,p.b]).filter(x=>x?.rec).map(x=>x.rec[0]+x.rec[1]+x.rec[2]));
       if(!gefunden.length)leer++;
       sw.bilder.push({id:kennung(),datei:d.name,runde:runde||gespielt+1,text:gefunden.length?gefunden.map(zeigZeile).join('\n'):text,mini:vorschau(bild)});
+      const nummer=sw.bilder.at(-1).runde;
+      if(sw.bilder.some(b=>b.hand&&b.runde===nummer)){sw.bilder=sw.bilder.filter(b=>!(b.hand&&b.runde===nummer));for(const k of Object.keys(sw.erg))if(k.startsWith(nummer+':'))delete sw.erg[k]}
       sw.bau=[];neu();
     }
     sw.info=leer?L('Auf mindestens einem Foto wurden keine Paarungen erkannt. Bitte Text korrigieren oder neu fotografieren.','No pairings found on at least one photo. Correct the text or take a new photo.'):L('Fertig. Bitte kurz prüfen, ob Namen und Bilanzen stimmen.','Done. Please check names and records.');
