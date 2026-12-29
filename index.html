@@ -152,11 +152,12 @@ if(typeof DATEN!=='undefined'){
   for(const D of alle)for(const[k,b]of Object.entries(D.bilder||{})){const e=jpNr[(b[1]+' '+(+b[2])).toLowerCase()]||(da.has(rn(k))?null:jpName[glatt_(rn(k))]);if(e){info[k]=e;art_[k]??=b[0]}}
   const intl={},aus_={};
   for(const D of alle)for(const[k,b]of Object.entries(D.bilder||{})){if(AUS.has(b[1]))aus_[k]=1;else if(!jpSets.has(b[1])&&!jp(D,k))intl[rn(k)]??=k}
-  const K0=k=>info[k]&&!da.has(info[k].n)?info[k].n:gleich_[k]?setKey(gleich_[k]):art_[k]==='pokemon'?setKey(k):rn(k);
+  const K0=k=>info[k]&&!da.has(info[k].n)?(art_[k]==='pokemon'?info[k].n+' ('+info[k].b[1]+' '+info[k].b[2]+')':info[k].n):gleich_[k]||(art_[k]==='pokemon'?k:rn(k));
   const gleich_=Object.assign({},...alle.map(D=>D.gleich||{}));
   // ex-Karten: eine Karte je Name und Set; andere Pokémon bleiben einzeln, außer sie sind nachweislich gleich
   const setKey=k=>{const m=k.match(/^(.* ex) \((\S+) \S+\)$/i);return m?m[1]+' ('+m[2]+')':k};
-  const K=k=>aus_[k]&&intl[rn(k)]?K0(intl[rn(k)]):K0(k);
+  const eindeutig=n_=>new Set(Object.keys(art_).filter(x=>rn(x)===n_&&!aus_[x]&&!x.includes('(M6 ')&&!x.includes('(MG '))).size===1;
+  const K=k=>aus_[k]&&intl[rn(k)]&&(art_[k]!=='pokemon'||eindeutig(rn(k)))?K0(intl[rn(k)]):K0(k);
   const plus_=(a,b)=>a?a.map((x,i)=>x+b[i]):[...b];
   const gg=(z={},o={})=>{for(const[g,r]of Object.entries(o))z[g]=plus_(z[g],r);return z};
   const beste={};
@@ -339,6 +340,7 @@ document.addEventListener('change',e=>{const x=e.target;if(!x.closest('#tools')|
   if(x.dataset.f)feld[x.dataset.f]=+x.value;else if(x.id==='my')my=x.value;else if(x.id==='opp')opp=x.value;else if(x.id==='kop')kop=+x.value;else if(x.id==='bas')basis=+x.value;
   tools()});
 const neuJP=k=>+(!nurDE&&(DATEN['City League JP']?.img?.[k]||'').includes('/tpc/'));
+function ident(k){return Q.bilder[k]?.[0]==='pokemon'?k:roh(k)}
 function qn(q){return q==='City League'&&nurDE&&DATEN['City League DE']?'City League DE':q}
 function galerie(){
   $('trend').hidden=art!=='trends'; $('galerie').hidden=art==='trends'||art==='tools'; $('tools').hidden=art!=='tools';
@@ -505,7 +507,7 @@ $('detail').addEventListener('change',e=>{const x=e.target;if(x.id==='var')varia
 const altTools=tools;
 tools=function(){
   altTools(); if(tool!=='tech')return;
-  const eigene=alleListen().filter(x=>deckVon(x.p[3])===my), anteil=k=>eigene.length?eigene.filter(x=>x.p[4].some(c=>roh(c[1])===roh(k))).length/eigene.length:0;
+  const eigene=alleListen().filter(x=>deckVon(x.p[3])===my), anteil=k=>eigene.length?eigene.filter(x=>x.p[4].some(c=>c[1]===k)).length/eigene.length:0;
   const ges=Q.decks[my]?.listen||1, basis_=Q.decks[my]?.basis||Q.decks[my]?.gegen;
   const z=Object.entries(Q.karten).map(([k,v])=>{const c=v[my],r=c?.gegen[opp],a=basis_?.[opp];if(!r||!a||c.listen/ges>.45||anteil(k)>.45)return null;const o=a.map((x,i)=>x-r[i]);if(n(r)<10||n(o)<10)return null;const d=(rate(r)-rate(o))*100;return{k,r,o,d,a:c.listen/ges,s:d-pm(r)>0?2:d>=3?1:d<=-3?-1:0}}).filter(Boolean).sort((a,b)=>b.d-a.d);
   const urteil=s=>({2:L('✅ vielversprechend','✅ promising'),1:L('🟡 Tendenz positiv','🟡 leaning positive'),0:L('⚪ unklar','⚪ unclear'),'-1':L('❌ eher nicht','❌ probably not')})[s];
@@ -705,12 +707,12 @@ for(const[k,text]of[['bauen','🧩 Bau mir mein Deck'],['finden','🔎 Listen fi
 const istEnergie=n_=>/^(Basic )?\S+ Energy$/.test(n_)&&!/Special/.test(n_);
 function daten(){
   const key={},label={};
-  for(const k of Object.keys(Q.bilder)){const n_=roh(k);key[n_]??=k;label[roh(nm(k)).toLowerCase()]=n_;label[n_.toLowerCase()]=n_}
-  const listen_=alleListen().map(x=>{const c={};for(const[z,k]of x.p[4]){c[roh(k)]=(c[roh(k)]||0)+z;key[roh(k)]??=k}return{...x,c}});
+  for(const k of Object.keys(Q.bilder)){const n_=k;key[n_]??=k;label[nm(k).toLowerCase()]=n_;label[roh(nm(k)).toLowerCase()]??=n_;label[n_.toLowerCase()]=n_}
+  const listen_=alleListen().map(x=>{const c={};for(const[z,k]of x.p[4]){c[k]=(c[k]||0)+z;key[k]??=k}return{...x,c}});
   return{key,label,listen_};
 }
 let D;
-const zeigName=n_=>roh(nm(D.key[n_]||n_));
+const zeigName=n_=>nm(D.key[n_]||n_);
 const karten=m=>`<div class="liste">${m.map(([n_,z])=>`<span><span>${bild(D.key[n_])}<b class="anz">${z}</b></span></span>`).join('')}</div><p><b>(${m.reduce((a,x)=>a+x[1],0)}/60)</b></p>`;
 function baue(w){
   const namen_=[...w.keys()];
@@ -729,7 +731,7 @@ function baue(w){
   for(const[n_]of plaetze.sort((a,b)=>b[1]-a[1])){if(rest<=0)break;deck_.set(n_,(deck_.get(n_)||0)+1);rest--}
   const fertig=[...deck_], summe_=60-rest;
   return`<h3>${esc(dn(d))} · ${summe_} ${L('Karten','cards')}</h3><p>${L('Grundlage','Based on')}: ${basis_.length} ${L('erfolgreiche Listen mit','successful lists with')} ${rang[0].t}/${namen_.length} ${L('deiner Karten','of your cards')}${basis_.length<5?' ⚠️ '+L('wenige Daten, unbedingt testen','little data, test it'):''}</p>
-  <p><button data-kopie="${esc(fertig.map(([n_,z])=>{const b=Q.bilder[D.key[n_]]||[];return`${z} ${n_} ${b[1]||''} ${b[2]||''}`}).join('\n'))}">${t('Liste kopieren')}</button></p>`+karten(fertig);
+  <p><button data-kopie="${esc(fertig.map(([n_,z])=>{const b=Q.bilder[D.key[n_]]||[];return`${z} ${roh(n_)} ${b[1]||''} ${b[2]||''}`}).join('\n'))}">${t('Liste kopieren')}</button></p>`+karten(fertig);
 }
 function finde(w){
   const treffer=D.listen_.filter(x=>[...w].every(([n_,z])=>(x.c[n_]||0)>=z)).sort((a,b)=>a.p[0]-b.p[0]||b.e[2]-a.e[2]||b.e[1].localeCompare(a.e[1]));
@@ -809,12 +811,12 @@ document.addEventListener('click',e=>{const th=e.target.closest('th[data-sort]')
 // Karte + Deck: Listen mit diesem Tech ansehen und vergleichen
 {const detailEl=document.getElementById('detail'), vorher=detail;let treffer=[];
 function techListen(k,d){
-  const alle=alleListen().filter(x=>deckVon(x.p[3])===d), hat=x=>x.p[4].some(c=>roh(c[1])===roh(k)), A=alle.filter(hat), B=alle.filter(x=>!hat(x));
-  const schnitt=l=>{const m={};for(const x of l)for(const[c,n_]of x.p[4])m[roh(n_)]=(m[roh(n_)]||0)+c/l.length;return m}, a=schnitt(A), b=schnitt(B);
+  const alle=alleListen().filter(x=>deckVon(x.p[3])===d), hat=x=>x.p[4].some(c=>c[1]===k), A=alle.filter(hat), B=alle.filter(x=>!hat(x));
+  const schnitt=l=>{const m={};for(const x of l)for(const[c,n_]of x.p[4])m[n_]=(m[n_]||0)+c/l.length;return m}, a=schnitt(A), b=schnitt(B);
   treffer=A.sort((x,y)=>x.p[0]-y.p[0]||y.e[1].localeCompare(x.e[1])).slice(0,40);
   const diff=A.length&&B.length?Object.keys({...a,...b}).map(n_=>[n_,a[n_]||0,b[n_]||0]).filter(x=>Math.abs(x[1]-x[2])>=.5).sort((x,y)=>Math.abs(y[1]-y[2])-Math.abs(x[1]-x[2])).slice(0,12):[];
   detailEl.innerHTML=`<h2>${esc(dn(d))} ${L('mit','with')} ${esc(nm(k))}</h2>`
-   +(diff.length?tab([L('Karte','Card'),L('Ø mit','Avg with'),L('Ø ohne','Avg without')],diff.map(([n_,x,y])=>`<tr><td>${esc(n_)}</td><td>${x.toFixed(1)}</td><td>${y.toFixed(1)}</td></tr>`)):'')
+   +(diff.length?tab([L('Karte','Card'),L('Ø mit','Avg with'),L('Ø ohne','Avg without')],diff.map(([n_,x,y])=>`<tr><td>${esc(nm(n_))}</td><td>${x.toFixed(1)}</td><td>${y.toFixed(1)}</td></tr>`)):'')
    +(treffer.length?tab([L('Platz','Place'),L('Spieler','Player'),L('Turnier','Event'),L('Datum','Date')],treffer.map((x,i)=>`<tr data-tl="${i}" style="cursor:pointer"><td>${x.p[0]}</td><td><a>${esc(x.p[1])}</a></td><td>${esc(x.e[0])}</td><td>${x.e[1]}</td></tr>`)):`<p>${L('Keine erfasste Top-Liste.','No recorded top list.')}</p>`);
 }
 detail=function(){
@@ -1209,11 +1211,11 @@ function geruest(){
   if(!deck||dl||!det.querySelector('#var')||det.querySelector('#geruest'))return;
   const l=alleListen().filter(x=>deckVon(x.p[3])===deck&&(!variante||x.p[4].some(c=>c[1]===variante)));
   if(l.length<5)return;
-  const zahl={};for(const x of l){const m={};for(const[c,k]of x.p[4])m[roh(k)]=(m[roh(k)]||0)+c;for(const[n_,c]of Object.entries(m))(zahl[n_]??=[]).push(c)}
-  const kern=[];for(const[n_,a]of Object.entries(zahl)){a.sort((x,y)=>y-x);const noetig=Math.ceil(l.length*.98);if(a.length>=noetig)kern.push([n_,a[noetig-1]])}
+  const zahl={};for(const x of l){const m={};for(const[c,k]of x.p[4])m[k]=(m[k]||0)+c;for(const[n_,c]of Object.entries(m))(zahl[n_]??=[]).push(c)}
+  const kern=[];for(const[n_,a]of Object.entries(zahl)){a.sort((x,y)=>y-x);const noetig=Math.ceil(l.length*.95);if(a.length>=noetig)kern.push([n_,a[noetig-1]])}
   const summe_=kern.reduce((a,x)=>a+x[1],0), key=n_=>Object.keys(Q.bilder).find(k=>k===n_||roh(k)===n_)||n_;
   const h=document.createElement('aside');h.id='geruest';
-  h.innerHTML=`<h3>${L('Grundgerüst','Core')}: ${summe_}/60 ${L('Karten','cards')}</h3><div class="liste">${kern.sort((a,b)=>b[1]-a[1]).map(([n_,c])=>`<span><span>${bild(key(n_))}<b class="anz">${c}</b></span></span>`).join('')}</div><small>${L('In mind. 98 % von','In at least 98% of')} ${l.length} ${L('erfassten Listen','recorded lists')}</small>`;
+  h.innerHTML=`<h3>${L('Grundgerüst','Core')}: ${summe_}/60 ${L('Karten','cards')}</h3><div class="liste">${kern.sort((a,b)=>b[1]-a[1]).map(([n_,c])=>`<span><span>${bild(key(n_))}<b class="anz">${c}</b></span></span>`).join('')}</div><small>${L('In mind. 95 % von','In at least 95% of')} ${l.length} ${L('erfassten Listen','recorded lists')}</small>`;
   det.querySelector('h2')?.before(h);
 }
 new MutationObserver(geruest).observe(det,{childList:true});
@@ -1226,4 +1228,82 @@ function matrix(){
    +(d.length?`<div class="roll"><table class="mx"><tr><td></td>${d.map((x,i)=>`<td title="${esc(dn(x))}"><b>${i+1}</b></td>`).join('')}</tr>${d.map((a,i)=>`<tr><td>${i+1}. ${esc(dn(a))}</td>${d.map(b=>zelle(a,b)).join('')}</tr>`).join('')}</table></div>`:`<p>${L('Keine Matchdaten.','No match data.')}</p>`);
 }
 const vorher=tools;tools=function(){if(tool==='matrix')return matrix();vorher()};}
+</script><style>
+.mx2{border-collapse:separate;border-spacing:3px}.mx2 td,.mx2 th{padding:5px!important;text-align:center!important;border:0;border-radius:8px;min-width:54px}
+.mx2 th:first-child,.mx2 td:first-child{position:sticky;left:0;background:var(--fl);text-align:left!important;min-width:150px;z-index:1}
+.mx2 small{display:block;font-size:10px;opacity:.75}.mx2 .mini{width:34px;height:26px}
+.tk label{display:inline-flex;gap:6px;align-items:center;margin:0 8px 8px 0}.tk input[type=number]{width:74px;flex:none;min-width:0}.tk button.an{background:var(--ak);color:#111}
+.ja{color:#5ee08a;font-weight:600}
+.tk input[data-tk=name],.tk input[type=file]{display:block;width:100%!important;max-width:340px!important;flex:none!important;box-sizing:border-box;margin:6px 0 8px}.tk p label{display:flex;flex-wrap:wrap}
+</style>
+<script>
+{const g=i=>document.getElementById(i), box=g('tools');
+// ---- Matrix: geglättete Winrates, Feld-gewichtet ----
+let anz=8;
+const bilder2=d=>namenskarten(d).map(k=>`<span class="mini"><img alt="" loading="lazy" src="${Q.img?.[k]||kurl(k)}" onerror="this.remove()"></span>`).join('');
+function matrix(){
+  const spiele=d=>Object.values(Q.decks[d].gegen).reduce((a,r)=>a+n(r),0);
+  const d=Object.keys(Q.decks).filter(x=>!/^other$/i.test(x)&&spiele(x)>=50).sort((a,b)=>spiele(b)-spiele(a)).slice(0,anz);
+  const wert=(a,b)=>{if(a===b)return null;const r=Q.decks[a].gegen[b];return r&&n(r)>=20?{w:(r[0]+r[2]/3+5)/(n(r)+10)*100,n:Math.round(n(r))}:null};
+  const feld=a=>{let s_=0,t_=0;for(const b of d){const v=a===b?{w:50}:wert(a,b);if(v){s_+=v.w*Q.decks[b].listen;t_+=Q.decks[b].listen}}return t_?s_/t_:50};
+  const farbe=w=>`background:hsl(${Math.max(0,Math.min(125,62+(w-50)*6))} 62% ${30+Math.min(14,Math.abs(w-50))}%)`;
+  const zeilen=[...d].sort((a,b)=>feld(b)-feld(a));
+  box.innerHTML=`<h2>🟩 ${L('Matchup-Matrix','Matchup matrix')}</h2><p>${[6,8,10].map(x=>`<button data-mx="${x}" ${x===anz?'class="an"':''}>Top ${x}</button>`).join(' ')}</p>`
+   +(d.length?`<div class="roll"><table class="mx2"><tr><th>${L('Dein Deck ↓ / Gegner →','Your deck ↓ / opponent →')}</th>${d.map(x=>`<th title="${esc(dn(x))}">${bilder2(x)}<small>${esc(dn(x))}</small></th>`).join('')}<th>${L('gegen Feld','vs field')}</th></tr>${zeilen.map(a=>`<tr><td>${bilder2(a)} ${esc(dn(a))}</td>${d.map(b=>{const v=wert(a,b);return v?`<td style="${farbe(v.w)}">${v.w.toFixed(0)} %<small>${v.n}</small></td>`:`<td>${a===b?'⚔':'·'}</td>`}).join('')}<td style="${farbe(feld(a))}"><b>${feld(a).toFixed(1)} %</b></td></tr>`).join('')}</table></div>
+   <p><small>${L('Kleine Zahl = Spiele. Erst ab 20 Spielen; wenige Spiele werden Richtung 50 % geglättet. Sortiert nach Winrate gegen dieses Feld (nach Meta-Anteil gewichtet).','Small number = matches. From 20 matches; small samples are pulled towards 50%. Sorted by win rate against this field, weighted by meta share.')}</small></p>`:`<p>${L('Zu wenig Matchdaten.','Not enough match data.')}</p>`);
+}
+// ---- Turnierrechner nach den Vorgaben der Saison 2027 (Masters) ----
+const CP={challenge:[[1,0,15],[2,4,12],[4,8,10],[8,14,8],[16,25,6],[32,48,4]],
+  cup:[[1,0,50],[2,4,40],[4,8,32],[8,17,25],[16,48,20],[32,80,16],[64,128,13]],
+  regional:[[1,0,350,10000],[2,4,325,7000],[4,8,300,5000],[8,17,280,3000],[16,33,200,2000],[32,65,160,1000],[64,128,120],[128,257,80],[256,513,60],[512,1024,40],[1024,2049,20]]};
+const struktur=(art_,p)=>{
+  if(art_==='challenge')return[p<=8?3:p<=16?4:p<=32?5:p<=64?6:7,0];
+  if(art_==='cup')return p<=8?[3,0]:p<=12?[4,4]:p<=20?[5,4]:p<=32?[5,8]:[p<=64?6:p<=128?7:p<=256?8:9,8];
+  return[p>=2000?14:p>=1000?13:12,8]};
+const sw={art:'cup',spieler:24,runden:5,cut:8,s:2,n:0,u:0,wr:50,tie:8,name:'',info:''};
+const fak=[0];for(let i=1;i<=30;i++)fak[i]=fak[i-1]+Math.log(i);
+const vert=(r_,w,u)=>{const z={};for(let a=0;a<=r_;a++)for(let b=0;a+b<=r_;b++){const c=r_-a-b,p=Math.exp(fak[r_]-fak[a]-fak[b]-fak[c])*w**a*u**b*Math.max(0,1-w-u)**c;z[3*a+b]=(z[3*a+b]||0)+p}return z};
+function rechner(){
+  const u=sw.tie/100, feld=vert(sw.runden,(1-u)/2,u), rest=Math.max(0,sw.runden-sw.s-sw.n-sw.u), jetzt=3*sw.s+sw.u, w=sw.wr/100*(1-u);
+  const grenze=platz=>{let ueber=0;for(let pt=3*sw.runden;pt>=0;pt--){const x=(feld[pt]||0)*sw.spieler;if(ueber+x>=platz)return[pt,x?(platz-ueber)/x:1];ueber+=x}return[0,1]};
+  const chance=(start,r_,[gr,anteil])=>Object.entries(vert(r_,w,u)).reduce((a,[x,p])=>{const pt=start+ +x;return a+(pt>gr?p:pt===gr?p*Math.min(1,anteil):0)},0);
+  const ziele=CP[sw.art].filter(z=>sw.spieler>=z[1]&&z[0]<sw.spieler).map((z,i,a)=>({t:`Top ${z[0]}`,platz:z[0],cp:z[2],geld:z[3]}));
+  if(sw.cut&&!ziele.some(z=>z.platz===sw.cut))ziele.push({t:`Top ${sw.cut}`,platz:sw.cut});
+  ziele.sort((a,b)=>a.platz-b.platz);
+  const zeilen=ziele.map(z=>({...z,gr:grenze(z.platz)}));
+  if(sw.art==='regional'&&sw.s+sw.n+sw.u<8)zeilen.push({t:'Day 2',gr:[16,1],day2:true});
+  const pz=x=>`${(x*100).toFixed(0)} %`;
+  const html_=zeilen.map(z=>{const r_=z.day2?8-sw.s-sw.n-sw.u:rest, fehlt=z.gr[0]-jetzt;
+    const noetig=fehlt<=0?'✓':fehlt>3*r_?'✕':`${Math.floor(fehlt/3)} ${L('S','W')}${fehlt%3?` + ${fehlt%3} ${L('U','T')}`:''}`;
+    const nach=r_>0?[3,1,0].map(x=>chance(jetzt+x,r_-1,z.gr)):null;
+    const id=nach&&nach[1]>=.97?`<span class="ja">${L('ID reicht','ID is safe')}</span>`:nach&&nach[1]>=.8?L('ID riskant','ID risky'):nach?L('spielen','play'):'–';
+    return `<tr><td><b>${z.t}</b>${sw.cut&&z.platz===sw.cut?' (Top Cut)':''}${z.cp?`<br><small>${z.cp} CP${z.geld?` · $${z.geld.toLocaleString()}`:''}</small>`:''}</td><td>${z.day2?'16':'≈ '+z.gr[0]}</td><td>${noetig}</td><td><b>${pz(chance(jetzt,r_,z.gr))}</b></td><td>${nach?nach.map(pz).join(' / '):'–'}</td><td>${id}</td></tr>`}).join('');
+  const feld_=(k,text)=>`<label>${text} <input type="number" min="0" data-tk="${k}" value="${sw[k]}"></label>`;
+  box.innerHTML=`<div class="tk"><h2>🧮 ${L('Turnierrechner','Tournament calculator')}</h2>
+  <p>${[['regional','Regional'],['cup','League Cup'],['challenge','League Challenge']].map(([k,x])=>`<button data-art="${k}" class="${sw.art===k?'an':''}">${x}</button>`).join(' ')}</p>
+  ${sw.art!=='regional'?`<p><input data-tk="name" placeholder="${L('Dein Name auf der Paarungsliste','Your name on the pairings')}" value="${esc(sw.name)}"> <label>📷 ${L('Foto der Paarungen','Photo of pairings')} <input type="file" accept="image/*" id="foto"></label></p><p>${esc(sw.info)}</p>`:''}
+  ${feld_('spieler',L('Spieler','Players'))}${feld_('runden',L('Swiss-Runden','Swiss rounds'))}${feld_('s',L('Siege','Wins'))}${feld_('n',L('Niederlagen','Losses'))}${feld_('u',L('Unentschieden','Ties'))}${feld_('wr',L('Deine Winrate %','Your win rate %'))}</div>
+  <p>${L('Runde','Round')} ${Math.min(sw.runden,sw.s+sw.n+sw.u+1)} / ${sw.runden} · ${sw.cut?'Top Cut: Top '+sw.cut:L('kein Top Cut','no top cut')}</p>`
+  +tab([L('Ziel','Goal'),L('Punkte','Points'),L('Dir fehlen','You need'),L('Chance','Chance'),L('Diese Runde: S / U / N','This round: W / T / L'),'ID?'],[html_])
+  +`<p><small>${L('Schätzung aus der Punkteverteilung, ohne Tiebreaker und Drops. ID nur, wenn der Gegner zustimmt. Regional: Rundenzahl nach Day 2 bitte selbst prüfen.','Estimate from the point distribution, ignoring tiebreakers and drops. ID needs your opponent’s agreement. Regionals: check the number of day-2 rounds.')}</small></p>`;
+}
+const stell=()=>{[sw.runden,sw.cut]=struktur(sw.art,sw.spieler)};
+function skript(src){return new Promise((ok,nein)=>{const e=document.createElement('script');e.src=src;e.onload=ok;e.onerror=nein;document.head.append(e)})}
+async function lies(datei){
+  if(!sw.name.trim()){sw.info=L('Bitte zuerst deinen Namen eintragen.','Enter your name first.');return rechner()}
+  sw.info=L('Foto wird gelesen …','Reading photo …');rechner();
+  try{if(!window.Tesseract)await skript('https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js');
+    const text=(await Tesseract.recognize(datei,'eng')).data.text, zeilen=text.split('\n');
+    const tische=zeilen.map(z=>+(z.match(/^\s*(\d{1,3})\b/)||[])[1]).filter(x=>x>0&&x<200);
+    const nach=sw.name.trim().split(/\s+/)[0].toLowerCase(), z=zeilen.find(x=>x.toLowerCase().includes(nach));
+    const m=z&&z.slice(z.toLowerCase().indexOf(nach)).match(/(\d)\s*[\/\-]\s*(\d)\s*[\/\-]\s*(\d)/);
+    if(tische.length){sw.spieler=Math.max(...tische)*2;stell()}
+    if(m){[sw.s,sw.n,sw.u]=[+m[1],+m[2],+m[3]]}
+    sw.info=m?L(`Erkannt: ${m[1]}/${m[2]}/${m[3]}, ca. ${sw.spieler} Spieler. Bitte prüfen!`,`Read: ${m[1]}/${m[2]}/${m[3]}, about ${sw.spieler} players. Please check!`):L('Name oder Bilanz nicht erkannt, bitte selbst eintragen.','Name or record not recognised, please enter it.');
+  }catch(e){sw.info=L('Foto konnte nicht gelesen werden.','Could not read the photo.')}
+  rechner();
+}
+box.addEventListener('change',e=>{const x=e.target;if(x.id==='foto'&&x.files[0])return void lies(x.files[0]);const k=x.dataset.tk;if(!k)return;sw[k]=k==='name'?x.value:Math.max(0,+x.value||0);if(k==='spieler'){sw.spieler=Math.min(10000,Math.max(4,sw.spieler));stell()}if(k==='runden')sw.runden=Math.min(30,sw.runden)});
+box.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.mx)anz=+b.dataset.mx;if(b.dataset.art){sw.art=b.dataset.art;sw.spieler=sw.art==='regional'?1500:sw.art==='cup'?24:16;sw.info='';stell()}});
+const vorher=tools;tools=function(){if(tool==='matrix')return matrix();if(tool==='swiss')return rechner();vorher()};}
 </script></body></html>

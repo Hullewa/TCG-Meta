@@ -525,7 +525,7 @@ def gleiche_karten():
             listen[key] = listen.get(key, 0) + sum(x["listen"] for x in q["karten"].get(key, {}).values())
     gleich = {}
     for keys in gruppen.values():
-        if len({c for c, _ in keys.values()}) < 2: continue  # nur ein Set
+        if len(keys) < 2: continue  # auch Drucke im selben Set nur bei gleichen Attacken
         klassen = {}
         for key, ref in keys.items():
             try:
