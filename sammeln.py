@@ -502,23 +502,30 @@ def dex(pfad):
     datei.write_text(json.dumps(daten), "utf-8")
     return daten
 
+def vergleich(name):
+    return re.sub(r"[^a-z0-9é]", "", name.lower())
+
 def deutsche_namen():
     offen = {b[1] for q in quellen.values() for b in q.get("bilder", {}).values() if b[1]}
+    gesucht = set(offen)
     namen = {}
     for satz in reversed(dex("/en/sets")):  # neueste zuerst
-        if not offen: break
+        if not offen and satz["id"] not in ("30th", "30th-c"): continue
         try:
             code = (dex("/en/sets/" + satz["id"]).get("abbreviation") or {}).get("official")
-            if code not in offen: continue
+            if code not in gesucht: continue
+            englisch = {str(k["localId"]): k["name"] for k in dex("/en/sets/" + satz["id"])["cards"]}
             for k in dex("/de/sets/" + satz["id"])["cards"]:
-                namen[(code, str(k["localId"]).lstrip("0"))] = k["name"]
+                en = englisch.get(str(k["localId"]))
+                if en: namen.setdefault((code, str(k["localId"]).lstrip("0")), {})[vergleich(en)] = k["name"]
             offen.discard(code)
         except Exception as e:
             print("Übersprungen:", satz["id"], e)
     for q in quellen.values():
         q["de"] = {}
         for key, (art, code, nr) in q.get("bilder", {}).items():
-            n = namen.get((code, str(nr).lstrip("0")))
+            # nur übernehmen, wenn auch der englische Name passt (30C enthält Nummern doppelt)
+            n = namen.get((code, str(nr).lstrip("0")), {}).get(vergleich(key.split(" (")[0]))
             if n: q["de"][key] = f"{n} ({code} {nr})" if art == "pokemon" else n
         print(f"Deutsche Namen: {len(q['de'])} von {len(q.get('bilder', {}))}")
 
