@@ -179,13 +179,28 @@ for tid, t in merken("online", fertig).items():  # ältere Turniere aus dem Arch
 # City Leagues (Japan): öffentliche Seiten von limitlesstcg.com, bewusst langsam abgerufen
 CITY_TAGE, CITY_PLAETZE = 61, 8
 
+NACHLADEN_TAGE, NACHLADEN_PAUSE = 4, 11 * 3600
+gueltig_ab = 0  # Seiten des aktuellen Turniers, die vor diesem Zeitpunkt gespeichert wurden, gelten als vorläufig
+
+def turnier_vom(tag):
+    """Junge Turniere bis einige Tage nach dem Start neu laden, weil Ergebnisse nachgetragen werden."""
+    global gueltig_ab
+    gueltig_ab = calendar.timegm(time.strptime(tag, "%Y-%m-%d")) + NACHLADEN_TAGE * 86400 if tag else 0
+
 def seite_laden(url, cache=True):
     datei = CACHE / ("html_" + re.sub(r"\W+", "_", url) + ".html")
     if cache and datei.exists():
-        return datei.read_text("utf-8")
+        stand = datei.stat().st_mtime
+        if "/decks/list/" in url or stand >= gueltig_ab or time.time() - stand < NACHLADEN_PAUSE:
+            return datei.read_text("utf-8")
     req = urllib.request.Request(url, headers={"User-Agent": "meta-analyse/0.2 (privates Analyseprojekt)"})
-    with urllib.request.urlopen(req, timeout=30) as r:
-        text = r.read().decode("utf-8")
+    try:
+        with urllib.request.urlopen(req, timeout=30) as r:
+            text = r.read().decode("utf-8")
+    except Exception as e:
+        if not cache or not datei.exists(): raise
+        print("Neuladen fehlgeschlagen, nutze gespeicherten Stand:", url, e)
+        return datei.read_text("utf-8")
     datei.write_text(text, "utf-8")
     time.sleep(2)
     return text
@@ -254,7 +269,7 @@ def icons(t):
 def city_leagues():
     basis = "https://limitlesstcg.com"
     grenze = time.strftime("%Y-%m-%d", time.gmtime(time.time() - CITY_TAGE * 86400))
-    ids = []
+    ids, tage = [], {}
     for nr in range(1, 61):
         uebersicht = seite_laden(f"{basis}/tournaments/jp?page={nr}", cache=False)
         aktuell = []
@@ -263,12 +278,14 @@ def city_leagues():
             d = re.search(r"\b(\d{1,2} [A-Z][a-z]{2} \d{2})\b", re.sub("<.*?>", " ", zeile))
             if tid and d and time.strftime("%Y-%m-%d", time.strptime(d[1], "%d %b %y")) >= grenze:
                 aktuell.append(tid[1])
+                tage[tid[1]] = time.strftime("%Y-%m-%d", time.strptime(d[1], "%d %b %y"))
         if not aktuell: break
         ids += [i for i in aktuell if i not in ids]
     ids = sorted(merken("city", {i: 1 for i in ids}), key=int, reverse=True)
     print("City Leagues gesamt:", len(ids))
     for tid in ids:
       try:
+        turnier_vom(tage.get(tid))
         text = seite_laden(f"{basis}/tournaments/jp/{tid}")
         titel = re.search(r"<title>(.*?)\s*[–|-]\s*Limitless", text, re.S)
         standings = []
@@ -310,6 +327,7 @@ try:
     city_leagues()
 except Exception as e:
     print("City Leagues fehlen:", e)
+turnier_vom(None)
 
 # Offizielle Turniere (Regionals, Internationals, Worlds) von limitlesstcg.com, nur Standard, Masters
 OFFIZIELL_TAGE, OFFIZIELL_PLAETZE = 61, 16
@@ -356,7 +374,9 @@ def labs_spieler(seite):
     spieler = []
     for rang, pid in enumerate(ids, 1):
         gespeichert = (CACHE / ("html_" + re.sub(r"\W+", "_", f"{basis}/player/{pid}/decklist") + ".html")).exists()
-        if not gespeichert and time.time() - START > LABS_ZEIT: continue
+        if time.time() - START > LABS_ZEIT:
+            if not gespeichert: continue
+            turnier_vom(None)  # Zeit um: gespeicherten Stand nehmen
         try:
             matches = seite_laden(f"{basis}/player/{pid}")
             liste = seite_laden(f"{basis}/player/{pid}/decklist")
@@ -420,6 +440,7 @@ def offizielle_turniere():
     print("Offizielle Turniere gesamt:", len(gefunden))
     for tid, tag, name in gefunden:
         try:
+            turnier_vom(tag)
             standings = []
             turnierseite = seite_laden(f"{basis}/tournaments/{tid}")
             for zeile in re.findall(r"<tr.*?</tr>", turnierseite, re.S):
@@ -462,6 +483,7 @@ try:
     offizielle_turniere()
 except Exception as e:
     print("Offizielle Turniere fehlen:", e)
+turnier_vom(None)
 
 # Offizielle Turniere: offiziell/*.json mit name, date, players, standings, pairings (Format wie die API)
 for datei in sorted(Path("offiziell").glob("*.json")):
