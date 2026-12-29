@@ -330,7 +330,7 @@ function tools(){
   }
   $('tools').innerHTML=h;
 }
-document.addEventListener('click',e=>{const b=e.target.closest('#tools button');if(!b||b.dataset.a==="tools")return;
+document.addEventListener('click',e=>{const b=e.target.closest('#tools button');if(!b||b.dataset.a==="tools"||b.closest('.tk'))return;
   if(b.dataset.tool)tool=b.dataset.tool;
   else if(b.dataset.erg)schreiben([...lesen(),[my,opp,+b.dataset.erg]]);
   else if(b.id==='zurueck')schreiben(lesen().slice(0,-1));
@@ -1260,7 +1260,7 @@ const struktur=(art_,p)=>{
   if(art_==='challenge')return[p<=8?3:p<=16?4:p<=32?5:p<=64?6:7,0];
   if(art_==='cup')return p<=8?[3,0]:p<=12?[4,4]:p<=20?[5,4]:p<=32?[5,8]:[p<=64?6:p<=128?7:p<=256?8:9,8];
   return[p>=2000?14:p>=1000?13:12,8]};
-const sw={art:'cup',spieler:24,runden:5,cut:8,s:2,n:0,u:0,wr:50,tie:8,name:'',info:'',bilder:[],erg:{}};
+const sw={art:'cup',spieler:24,runden:5,cut:8,s:2,n:0,u:0,wr:50,tie:8,name:'',info:'',bilder:[],erg:{},extra:[],alias:{},bau:[]};
 const MERKEN='hw_turnier';
 try{Object.assign(sw,JSON.parse(localStorage.getItem(MERKEN))||{},{info:''})}catch(e){}
 const merk=()=>{try{localStorage.setItem(MERKEN,JSON.stringify(sw))}catch(e){}};
@@ -1279,7 +1279,7 @@ function zeileLesen(z){
   if(teile.length>1)wer=[seite(teile[0]),seite(teile.slice(1).join(' '))];
   else{const re=new RegExp(BILANZ,'g');let ab=0,m;
     while((m=re.exec(z))&&wer.length<2){const name=putz(z.slice(ab,m.index));if(istName(name))wer.push({name,rec:[+m[1],+m[2],+m[3]]});ab=re.lastIndex}
-    if(wer.length===1)wer.push(seite(z.slice(ab)))}
+    if(wer.length===1)wer.push(seite(z.slice(ab)));else if(!wer.length&&freilos)wer=[seite(z)]}
   wer=wer.filter(Boolean);
   if(!wer.length||/^(bye|freilos)$/i.test(wer[0].name))return null;
   return{a:wer[0],b:freilos?null:wer[1]||null,bye:freilos};
@@ -1301,28 +1301,57 @@ function eindeutig(roh_){
   }
   return aus;
 }
-const paare=b=>eindeutig(b.text.split('\n').map(zeileLesen).filter(Boolean));
+const mitAlias=p=>{for(const x of[p.a,p.b])if(x){x.roh=glatt(x.name);x.name=sw.alias[x.roh]||x.name}return p};
+const paare=b=>eindeutig(b.text.split('\n').map(zeileLesen).filter(Boolean).map(mitAlias));
+// Mehrere Lesedurchgänge: pro Begegnung gewinnt die häufigste Schreibweise und Bilanz
+const haeufig=a=>{const z=new Map();for(const x of a)z.set(x,(z.get(x)||0)+1);return[...z].sort((x,y)=>y[1]-x[1])[0]?.[0]};
+function zusammenfuehren(alle_){
+  // Durchgänge, die kaum etwas erkannt haben, nicht mitzählen
+  const guete=l=>l.reduce((a,p)=>a+(p.a.rec?1:0)+(p.b?.rec?1:0),0), beste=Math.max(0,...alle_.map(guete));
+  const durchgaenge=alle_.filter(l=>l.length&&guete(l)>=beste*.5);
+  const gruppen=[];
+  durchgaenge.forEach((liste,d)=>{for(const p of liste){
+    let dreh=false;
+    const g=gruppen.find(g=>{if(g.d.has(d))return false;const q=g.alle[0];if(!p.b!==!q.b)return false;if(!p.b)return nah(p.a.name,q.a.name);
+      if(nah(p.a.name,q.a.name)&&nah(p.b.name,q.b.name)){dreh=false;return true}
+      if(nah(p.a.name,q.b.name)&&nah(p.b.name,q.a.name)){dreh=true;return true}return false});
+    if(g){g.d.add(d);g.alle.push(dreh?{a:p.b,b:p.a,bye:false}:p)}else gruppen.push({d:new Set([d]),alle:[p]});
+  }});
+  const seite_=(g,k)=>{const x=g.alle.map(p=>p[k]).filter(Boolean);if(!x.length)return null;const rec=haeufig(x.filter(v=>v.rec).map(v=>v.rec.join('/')));return{name:haeufig(x.map(v=>v.name)),rec:rec?rec.split('/').map(Number):null}};
+  // Nur einmal gelesene Zeilen ohne beide Bilanzen sind meist Lesemüll
+  const gut=g=>durchgaenge.length<2||g.d.size>1||(g.alle[0].a.rec&&(!g.alle[0].b||g.alle[0].b.rec));
+  return eindeutig(gruppen.filter(gut).sort((a,b)=>b.d.size-a.d.size).map(g=>({a:seite_(g,'a'),b:seite_(g,'b'),bye:g.alle[0].bye})));
+}
 function turnier(){
-  const liste=[], runden={};
-  const finde=(name,r)=>{const k=glatt(name);let i=liste.findIndex(p=>p.k===k);if(i<0)i=liste.findIndex(p=>!(r in p.geg)&&!p.frei.has(r)&&aehnlich(p.k,k));if(i<0){liste.push({k,name,rec:[0,0,0],stand:0,geg:{},frei:new Set()});i=liste.length-1}return i};
-  for(const r of [...new Set(sw.bilder.map(b=>b.runde))].sort((a,b)=>a-b))for(const p of eindeutig(sw.bilder.filter(b=>b.runde===r).flatMap(paare))){
-    const z=runden[r]??=[], a=finde(p.a.name,r), c=p.b?finde(p.b.name,r):-1;
-    if(a===c||z.some(x=>x.a===a||x.b===a||(c>=0&&(x.a===c||x.b===c))))continue;
-    z.push({a,b:c});
-    for(const[i,x]of[[a,p.a],[c,p.b]])if(i>=0&&x.rec&&r>=liste[i].stand){liste[i].rec=[...x.rec];liste[i].stand=r}
-    if(c>=0){liste[a].geg[r]=c;liste[c].geg[r]=a}else liste[a].frei.add(r);
+  const liste=[], runden={}, hand=new Set();
+  const finde=(x,r)=>{const k=glatt(x.name);let i=liste.findIndex(p=>p.k===k);if(i<0)i=liste.findIndex(p=>!(r in p.geg)&&!p.frei.has(r)&&aehnlich(p.k,k));
+    if(i<0){liste.push({k,name:x.name,rec:[0,0,0],geg:{},frei:new Set(),roh:new Set()});i=liste.length-1}
+    liste[i].roh.add(x.roh||k);return i};
+  for(const n_ of sw.extra)finde({name:sw.alias[glatt(n_)]||n_,roh:glatt(n_)},0);
+  for(const r of [...new Set(sw.bilder.map(b=>b.runde))].sort((a,b)=>a-b)){
+    const blaetter=sw.bilder.filter(b=>b.runde===r).sort((a,b)=>!!a.hand-!!b.hand);
+    if(blaetter.every(b=>b.hand))hand.add(r);
+    const z=runden[r]=[];
+    for(const p of eindeutig(blaetter.flatMap(paare))){
+      const a=finde(p.a,r), c=p.b?finde(p.b,r):-1;
+      if(a===c||z.some(x=>x.a===a||x.b===a||(c>=0&&(x.a===c||x.b===c))))continue;
+      z.push({a,b:c});
+      // Bilanz auf dem Ausdruck = Stand vor dieser Runde
+      for(const[i,x]of[[a,p.a],[c,p.b]])if(i>=0&&x.rec)liste[i].rec=[...x.rec];
+      if(c>=0){liste[a].geg[r]=c;liste[c].geg[r]=a}else liste[a].frei.add(r);
+    }
+    // Freilose und eingetragene Ergebnisse dieser Runde verbuchen
+    for(const m of z){
+      const e=m.b<0?1:sw.erg[r+':'+liste[m.a].k];
+      m.fertig=e!==undefined;
+      if(!m.fertig)continue;
+      liste[m.a].rec[e===1?0:e===2?1:2]++;
+      if(m.b>=0)liste[m.b].rec[e===2?0:e===1?1:2]++;
+    }
   }
   const akt=Math.max(0,...Object.keys(runden).map(Number));
-  // Freilose und eingetragene Ergebnisse der laufenden Runde verbuchen
-  for(const m of runden[akt]||[]){
-    const e=m.b<0?1:sw.erg[akt+':'+liste[m.a].k];
-    m.fertig=e!==undefined;
-    if(!m.fertig)continue;
-    liste[m.a].rec[e===1?0:e===2?1:2]++;
-    if(m.b>=0)liste[m.b].rec[e===2?0:e===1?1:2]++;
-  }
   const da=new Set((runden[akt]||[]).flatMap(m=>[m.a,m.b]));
-  liste.forEach((p,i)=>p.weg=akt>1&&!da.has(i)&&da.size>=liste.length*.8);
+  liste.forEach((p,i)=>p.weg=akt>0&&!da.has(i)&&(hand.has(akt)||(akt>1&&da.size>=liste.length*.8)));
   const nach=glatt(sw.name);
   let ich=nach?liste.findIndex(p=>p.k===nach):-1;
   if(ich<0&&nach)ich=liste.findIndex(p=>aehnlich(p.k,nach));
@@ -1434,8 +1463,10 @@ function simuliere(t_,laeufe=t_.liste.length>64?500:1500){
 const fak=[0];for(let i=1;i<=30;i++)fak[i]=fak[i-1]+Math.log(i);
 const vert=(r_,w,u)=>{const z={};for(let a=0;a<=r_;a++)for(let b=0;a+b<=r_;b++){const c=r_-a-b,p=Math.exp(fak[r_]-fak[a]-fak[b]-fak[c])*w**a*u**b*Math.max(0,1-w-u)**c;z[3*a+b]=(z[3*a+b]||0)+p}return z};
 
+let zuletzt=null, wahl='';
 function rechner(){
-  const lokal=sw.art!=='regional', t_=lokal&&sw.bilder.length?turnier():null;
+  const lokal=sw.art!=='regional', t_=lokal&&(sw.bilder.length||sw.extra.length)?turnier():null;
+  zuletzt=t_;
   if(t_&&t_.liste.length>1){
     sw.spieler=t_.liste.length;
     [sw.runden,sw.cut]=struktur(sw.art,sw.spieler);
@@ -1482,11 +1513,11 @@ function rechner(){
     fotos=`<p><input data-tk="name" list="tknamen" placeholder="${L('Dein Name auf der Paarungsliste','Your name on the pairings')}" value="${esc(sw.name)}"><datalist id="tknamen">${namen.map(n_=>`<option value="${esc(n_)}">`).join('')}</datalist></p>
     <p><label class="tkbtn">📷 ${L('Paarungsfotos hinzufügen','Add pairing photos')}<input type="file" accept="image/*" multiple id="foto" hidden></label></p>
     ${sw.info?`<p>${esc(sw.info)}</p>`:''}
-    ${[...sw.bilder].sort((a,b)=>a.runde-b.runde).map(b=>`<div class="tkdatei"><div>${b.mini?`<img src="${b.mini}" alt="">`:'📄'}<span><b>${esc(b.datei)}</b><br><small>${paare(b).length} ${L('Paarungen erkannt','pairings read')}</small></span>
+    ${[...sw.bilder].sort((a,b)=>a.runde-b.runde).map(b=>`<div class="tkdatei"><div>${b.mini?`<img src="${b.mini}" alt="">`:b.hand?'✍️':'📄'}<span><b>${esc(b.hand?L('Ohne Foto','Without photo'):b.datei)}</b><br><small>${paare(b).length} ${L('Paarungen erkannt','pairings read')}</small></span>
       <select data-runde="${b.id}">${Array.from({length:Math.max(12,b.runde)},(_,i)=>`<option value="${i+1}" ${i+1===b.runde?'selected':''}>${L('Runde','Round')} ${i+1}</option>`).join('')}</select>
       <button data-weg="${b.id}" aria-label="${L('Entfernen','Remove')}">✕</button></div>
       <details data-auf="${b.id}" ${offen_.has(b.id)?'open':''}><summary>${L('Erkannten Text prüfen und korrigieren','Check and correct the text')}</summary><textarea data-text="${b.id}" rows="8" spellcheck="false">${esc(b.text)}</textarea><small>${L('Eine Paarung pro Zeile: Name 2/0/0 gegen Name 1/1/0 (Siege/Niederlagen/Unentschieden)','One pairing per line: Name 2/0/0 vs Name 1/1/0 (wins/losses/ties)')}</small></details></div>`).join('')}
-    ${sw.bilder.length?`<p><button data-allesweg="1">${L('Alle Bilder entfernen (neues Turnier)','Remove all photos (new event)')}</button></p>`:''}`;
+    ${sw.bilder.length||sw.extra.length?`<p><button data-allesweg="1">${L('Alles entfernen (neues Turnier)','Remove everything (new event)')}</button></p>`:''}`;
   }
 
   // Ergebnisse der laufenden Runde, Gegner und Standings
@@ -1507,12 +1538,15 @@ function rechner(){
       stand+=`<h3>${L('Meine Gegner','My opponents')}</h3><p>${L('Mein OWP','My OWP')}: <b>${pz(W.owp[ich])}</b> · OOWP: <b>${pz(W.oowp[ich])}</b> · ${L('Platz','Place')} <b>${W.rang.indexOf(ich)+1}</b></p>`
         +tab([L('Runde','Round'),L('Gegner','Opponent'),L('S/N/U','W/L/T'),'Winrate',L('Dessen OWP','Their OWP')],meine.map(([r,o])=>`<tr><td>${r}</td><td>${esc(P[o].name)}</td><td>${rec(o)}</td><td>${pz(W.q[o])}</td><td>${pz(W.owp[o])}</td></tr>`));
     }
-    if(offen.length)stand+=`<details data-auf="erg" ${offen_.has('erg')?'open':''}><summary>${L('Ergebnisse von Runde','Results of round')} ${t_.akt} ${L('eintragen','(tap the result)')}</summary>${offen.map(m=>{const k=t_.akt+':'+P[m.a].k, e=sw.erg[k];return `<div class="tkerg">${[[1,esc(P[m.a].name)],[0,'ID'],[2,esc(P[m.b].name)]].map(([v,x])=>`<button data-erg="${esc(k)}" data-v="${v}" class="${e===v?'an':''}">${x}</button>`).join('')}</div>`}).join('')}</details>`;
+    if(offen.length)stand+=`<h3>${L('Ergebnisse Runde','Results round')} ${t_.akt}</h3><p><small>${L('Tippe auf den Sieger.','Tap the winner.')}</small></p>${offen.map(m=>{const k=t_.akt+':'+P[m.a].k, e=sw.erg[k];return `<div class="tkerg">${[[1,esc(P[m.a].name)],[0,'ID / U'],[2,esc(P[m.b].name)]].map(([v,x])=>`<button data-erg="${esc(k)}" data-v="${v}" class="${e===v?'an':''}">${x}</button>`).join('')}</div>`}).join('')}`;
+    stand+=paarBereich(t_);
     stand+=`<h3>${L('Standings und Tiebreaker','Standings and tiebreakers')}</h3>`
       +tab(['#',L('Spieler','Player'),L('S/N/U','W/L/T'),L('Punkte','Points'),'OWP','OOWP'],W.rang.map((i,n_)=>`<tr class="${i===ich?'ich':''}${sw.cut&&n_+1===sw.cut?' cut':''}"><td>${n_+1}</td><td>${esc(P[i].name)}${P[i].weg?' (drop)':''}</td><td>${rec(i)}</td><td>${punkte(P[i].rec)}</td><td>${(W.owp[i]*100).toFixed(2)} %</td><td>${(W.oowp[i]*100).toFixed(2)} %</td></tr>`))
       +`<p><small>${L('Sortiert nach Punkten (Sieg 3, Unentschieden 1, Niederlage 0), dann OWP, dann OOWP. Winrate eines Gegners = Siege durch gespielte Runden, mindestens 25 %, Freilose zählen nicht.','Sorted by points (win 3, tie 1, loss 0), then OWP, then OOWP. An opponent’s win rate = wins divided by rounds played, at least 25 %, byes ignored.')}</small></p>`;
   }
 
+  if(lokal&&!(t_&&t_.liste.length>1))stand+=paarBereich(t_);
+  if(t_&&t_.liste.length)stand+=`<details data-auf="namen" ${offen_.has('namen')?'open':''}><summary>${L('Namen korrigieren','Correct names')}</summary>${t_.liste.map((p,i)=>[p.name,i]).sort((a,b)=>a[0].localeCompare(b[0])).map(([n_,i])=>`<input class="tkname" data-um="${i}" value="${esc(n_)}" aria-label="${L('Name','Name')}">`).join('')}<small>${L('Gibst du zwei Einträgen denselben Namen, werden sie zu einem Spieler.','Giving two entries the same name merges them.')}</small></details>`;
   const feld_=(k,text,fest)=>`<label>${text} <input type="number" min="0" data-tk="${k}" value="${sw[k]}" ${fest?'readonly':''}></label>`;
   const autoS=!!(t_&&t_.ich>=0);
   box.innerHTML=`<div class="tk"><h2>🧮 ${L('Turnierrechner','Tournament calculator')}</h2>
@@ -1526,44 +1560,149 @@ function rechner(){
   merk();
 }
 const neu=()=>{if(tool==='swiss')rechner()};
+// --- Nächste Runde ohne Foto: Namen aufeinander ziehen oder nacheinander antippen ---
+function paarBereich(t_){
+  const akt=t_?t_.akt:0, naechste=akt+1;
+  const zusatz=`<p class="tkzeile"><input id="tkneu" placeholder="${L('Spieler hinzufügen','Add player')}"><button data-dazu="1">+</button></p>`;
+  if(t_&&akt&&!t_.fertig(akt))return zusatz+`<p><small>${L('Sind alle Ergebnisse eingetragen, kannst du die nächste Runde zusammenstellen.','Once all results are in, you can set up the next round.')}</small></p>`;
+  if(naechste>sw.runden&&t_&&t_.liste.length>3)return `<p><b>${L('Swiss beendet.','Swiss finished.')}</b></p>`;
+  if(!t_||t_.liste.length<2)return `<h3>${L('Ohne Foto starten','Start without a photo')}</h3>`+zusatz;
+  const P=t_.liste, vonK=new Map(P.map((p,i)=>[p.k,i]));
+  sw.bau=sw.bau.filter(x=>x.every(k=>k===null||(vonK.has(k)&&!P[vonK.get(k)].weg)));
+  const benutzt=new Set(sw.bau.flat()), frei_=P.filter(p=>!p.weg&&!benutzt.has(p.k)).sort((a,b)=>punkte(b.rec)-punkte(a.rec)||a.name.localeCompare(b.name));
+  const nameVon=k=>esc(P[vonK.get(k)].name), gespielt=(a,b)=>b!==null&&Object.values(P[vonK.get(a)].geg).includes(vonK.get(b));
+  return `<h3>${L('Paarungen Runde','Pairings round')} ${naechste}</h3><p><small>${L('Ziehe einen Namen am Griff ⠿ auf den Gegner oder tippe beide nacheinander an.','Drag a name by ⠿ onto the opponent, or tap both.')}</small></p>
+  ${sw.bau.map(([a,b],i)=>`<div class="tkpaar"><span>${nameVon(a)} <i>${b===null?'':L('gegen','vs')}</i> ${b===null?L('Freilos','BYE'):nameVon(b)}${gespielt(a,b)?` <b class="tkwarn">⚠️ ${L('schon gespielt','already played')}</b>`:''}</span><button data-loesen="${i}">✕</button></div>`).join('')}
+  <div class="tkchips">${frei_.map(p=>`<div class="tkchip${wahl===p.k?' an':''}" data-chip="${esc(p.k)}"><span class="tkgriff">⠿</span><span>${esc(p.name)}<small>${p.rec.join('/')} · ${punkte(p.rec)} ${L('P','pts')}</small></span></div>`).join('')}</div>
+  ${frei_.length===1?`<p><button data-freilos="${esc(frei_[0].k)}">${L('Freilos für','BYE for')} ${esc(frei_[0].name)}</button></p>`:''}
+  ${zusatz}
+  ${sw.bau.length?`<p><button class="an" data-start="${naechste}">${L('Runde','Start round')} ${naechste}${L(' starten','')}</button>${frei_.length?` <small class="tkwarn">${frei_.length} ${L('ohne Gegner gelten als ausgestiegen','unpaired count as dropped')}</small>`:''}</p>`:''}`;
+}
+function paare_zu(a,b){if(a&&b&&a!==b){sw.bau.push([a,b]);wahl='';neu()}}
+function umbenennen(i,name){
+  const p=zuletzt?.liste[i];name=putz(name);
+  if(!p||!istName(name)||name===p.name)return neu();
+  const neuK=glatt(name), altK=p.k;
+  for(const k of new Set([...p.roh,altK]))sw.alias[k]=name;
+  for(const k of Object.keys(sw.erg)){const[r_,n_]=k.split(':');if(n_===altK){sw.erg[r_+':'+neuK]=sw.erg[k];if(neuK!==altK)delete sw.erg[k]}}
+  sw.bau=sw.bau.map(x=>x.map(k=>k===altK?neuK:k));
+  if(sw.name&&aehnlich(glatt(sw.name),altK))sw.name=name;
+  neu();
+}
+// Ziehen mit Finger oder Maus
+let zug=null;
+box.addEventListener('pointerdown',e=>{const g_=e.target.closest('.tkgriff');if(!g_)return;const c=g_.parentNode;e.preventDefault();
+  zug={k:c.dataset.chip,geist:c.cloneNode(true)};zug.geist.classList.add('tkgeist');document.body.append(zug.geist);ziehe(e)});
+const ziehe=e=>{zug.geist.style.left=e.clientX-20+'px';zug.geist.style.top=e.clientY-22+'px'};
+window.addEventListener('pointermove',e=>{if(!zug)return;ziehe(e);if(e.clientY<80)scrollBy(0,-12);else if(e.clientY>innerHeight-110)scrollBy(0,12)});
+const loslassen=e=>{if(!zug)return;const k=zug.k;zug.geist.remove();zug=null;if(e.type==='pointercancel')return;
+  const ziel=document.elementFromPoint(e.clientX,e.clientY)?.closest('[data-chip]');if(ziel)paare_zu(k,ziel.dataset.chip)};
+window.addEventListener('pointerup',loslassen);window.addEventListener('pointercancel',loslassen);
+box.addEventListener('click',e=>{const c=e.target.closest('[data-chip]');if(!c||e.target.closest('.tkgriff'))return;const k=c.dataset.chip;
+  if(wahl&&wahl!==k)paare_zu(wahl,k);else{wahl=wahl===k?'':k;neu()}});
 // erst nach dem Verlassen des Feldes neu zeichnen
 const spaeter=()=>setTimeout(neu);
 const stell=()=>{[sw.runden,sw.cut]=struktur(sw.art,sw.spieler)};
 
 // --- Foto lesen ---
 function skript(src){return new Promise((ok,nein)=>{const e=document.createElement('script');e.src=src;e.onload=ok;e.onerror=nein;document.head.append(e)})}
-async function aufbereiten(datei){
-  const bild=await createImageBitmap(datei), f=Math.min(3,2200/bild.width,3200/bild.height);
-  const c=document.createElement('canvas');c.width=bild.width*f;c.height=bild.height*f;
-  const x=c.getContext('2d');x.filter='grayscale(1) contrast(1.35)';x.drawImage(bild,0,0,c.width,c.height);
-  const m=document.createElement('canvas');m.width=64;m.height=Math.min(96,64*bild.height/bild.width);m.getContext('2d').drawImage(bild,0,0,m.width,m.height);
-  return{gross:c,mini:m.toDataURL('image/jpeg',.7)};
+// Weichzeichnen ohne canvas.filter (fehlt auf dem iPhone); nimmt Bildschirm-Muster (Moiré) weg
+function weich(g,w,h,r_){
+  const t_=new Float32Array(w*h), o=new Float32Array(w*h);
+  for(let y=0;y<h;y++){let s_=0;const z=y*w;for(let x=-r_;x<=r_;x++)s_+=g[z+Math.min(w-1,Math.max(0,x))];for(let x=0;x<w;x++){t_[z+x]=s_/(2*r_+1);s_+=g[z+Math.min(w-1,x+r_+1)]-g[z+Math.max(0,x-r_)]}}
+  for(let x=0;x<w;x++){let s_=0;for(let y=-r_;y<=r_;y++)s_+=t_[Math.min(h-1,Math.max(0,y))*w+x];for(let y=0;y<h;y++){o[y*w+x]=s_/(2*r_+1);s_+=t_[Math.min(h-1,y+r_+1)*w+x]-t_[Math.max(0,y-r_)*w+x]}}
+  return o;
 }
+// Bildschirmfotos: die regelmäßigen Streifen (Moiré) im Frequenzbild finden und herausrechnen
+function fft(re,im,n,start,schritt,zurueck){
+  for(let i=1,j=0;i<n;i++){let bit=n>>1;for(;j&bit;bit>>=1)j^=bit;j|=bit;if(i<j){const a=start+i*schritt,b=start+j*schritt;let t_=re[a];re[a]=re[b];re[b]=t_;t_=im[a];im[a]=im[b];im[b]=t_}}
+  for(let len=2;len<=n;len<<=1){const w=(zurueck?2:-2)*Math.PI/len,cr=Math.cos(w),ci=Math.sin(w),h=len>>1;
+    for(let i=0;i<n;i+=len){let ur=1,ui=0;for(let k=0;k<h;k++){const a=start+(i+k)*schritt,b=a+h*schritt,xr=re[b]*ur-im[b]*ui,xi=re[b]*ui+im[b]*ur;
+      re[b]=re[a]-xr;im[b]=im[a]-xi;re[a]+=xr;im[a]+=xi;const t_=ur*cr-ui*ci;ui=ur*ci+ui*cr;ur=t_}}}
+}
+function entstreifen(g,w,h){
+  const P=x=>1<<Math.ceil(Math.log2(x)), W=P(w), H=P(h), re=new Float64Array(W*H), im=new Float64Array(W*H);
+  const spiegel=(i,n)=>{i%=2*n;return i<n?i:2*n-1-i};
+  for(let y=0;y<H;y++){const z=spiegel(y,h)*w;for(let x=0;x<W;x++)re[y*W+x]=g[z+spiegel(x,w)]}
+  const beide=zurueck=>{for(let y=0;y<H;y++)fft(re,im,W,y*W,1,zurueck);for(let x=0;x<W;x++)fft(re,im,H,x,W,zurueck)};
+  beide(false);
+  const gw=W/4,gh=H/4,m=new Float32Array(gw*gh),laut=i=>Math.log1p(Math.hypot(re[i],im[i]));
+  for(let y=0;y<gh;y++)for(let x=0;x<gw;x++)m[y*gw+x]=laut(y*4*W+x*4);
+  const grund=new Float32Array(gw*gh), f=new Float32Array(81);
+  for(let y=0;y<gh;y++)for(let x=0;x<gw;x++){let n=0;for(let a=-4;a<=4;a++)for(let b=-4;b<=4;b++)f[n++]=m[((y+a+gh)%gh)*gw+(x+b+gw)%gw];f.sort();grund[y*gw+x]=f[40]}
+  const weg=[];
+  for(let y=0;y<H;y++){const fy=(y<H/2?y:y-H)/H;for(let x=0;x<W;x++){const fx=(x<W/2?x:x-W)/W;if(fx*fx+fy*fy>.0009&&laut(y*W+x)-grund[(y>>2)*gw+(x>>2)]>2.3)weg.push(x,y)}}
+  for(let i=0;i<weg.length;i+=2)for(let a=-2;a<=2;a++)for(let b=Math.abs(a)-2;b<=2-Math.abs(a);b++){const j=((weg[i+1]+a+H)%H)*W+(weg[i]+b+W)%W;re[j]=0;im[j]=0}
+  beide(true);
+  const o=new Float32Array(w*h);for(let y=0;y<h;y++)for(let x=0;x<w;x++)o[y*w+x]=re[y*W+x]/(W*H);
+  return o;
+}
+// Durchgänge: [längste Seite, Art] – unterschiedlicher Zoom und Filter
+const DURCHGAENGE=[[2200,'normal'],[2048,'streifen'],[1600,'streifen'],[2500,'schwarzweiss']];
+function variante_(bild,[seite_,art_]){
+  const breite=seite_*Math.min(1,bild.width/bild.height), radius=art_==='schwarzweiss'?2:0, sw_=art_==='schwarzweiss';
+  const f=art_==='streifen'?Math.min(2,seite_/Math.max(bild.width,bild.height)):Math.min(3,Math.max(breite,seite_*.75)/bild.width,3400/bild.height), w=Math.round(bild.width*f), h=Math.round(bild.height*f);
+  const c=document.createElement('canvas');c.width=w;c.height=h;const x=c.getContext('2d',{willReadFrequently:true});
+  x.imageSmoothingQuality='high';x.drawImage(bild,0,0,w,h);
+  const d=x.getImageData(0,0,w,h), a=d.data;let g=new Float32Array(w*h);const hist=new Array(256).fill(0);
+  for(let i=0;i<g.length;i++)g[i]=.3*a[4*i]+.59*a[4*i+1]+.11*a[4*i+2];
+  if(art_==='streifen'){
+    g=weich(weich(entstreifen(g,w,h),w,h,1),w,h,1);
+    // Ungleiche Helligkeit ausgleichen
+    const b=weich(g,w,h,15);for(let i=0;i<g.length;i++)g[i]=255*Math.max(0,Math.min(1,(g[i]/Math.max(b[i],1)-.55)/.5));
+    for(let i=0;i<g.length;i++)a[4*i]=a[4*i+1]=a[4*i+2]=g[i];
+    x.putImageData(d,0,0);return c;
+  }
+  if(radius)g=weich(g,w,h,radius);
+  for(const v of g)hist[v|0]++;
+  let lo=0,hi=255,s_=0;while(lo<255&&(s_+=hist[lo])<g.length*.02)lo++;s_=0;while(hi>0&&(s_+=hist[hi])<g.length*.05)hi--;
+  const umfeld=sw_?weich(g,w,h,Math.round(w/90)):null;
+  // Dunkler Bildschirm-Modus: helle Schrift auf dunkel umdrehen
+  let mittel=0;for(const v of g)mittel+=v;const dunkel=mittel/g.length<110;
+  for(let i=0;i<g.length;i++){
+    let v=sw_?((dunkel?g[i]-umfeld[i]:umfeld[i]-g[i])>12?0:255):Math.max(0,Math.min(255,(g[i]-lo)*255/Math.max(1,hi-lo)));
+    if(dunkel&&!sw_)v=255-v;
+    a[4*i]=a[4*i+1]=a[4*i+2]=v;
+  }
+  x.putImageData(d,0,0);return c;
+}
+const vorschau=bild=>{const m=document.createElement('canvas');m.width=64;m.height=Math.min(96,64*bild.height/bild.width);m.getContext('2d').drawImage(bild,0,0,m.width,m.height);return m.toDataURL('image/jpeg',.7)};
 let leser=null;
 async function lies(dateien){
   try{
     sw.info=L('Fotos werden gelesen … (beim ersten Mal etwas länger)','Reading photos … (slower the first time)');neu();
     if(!window.Tesseract)await skript('https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js');
     if(!leser){const w_=await Tesseract.createWorker(['eng','deu']);await w_.setParameters({tessedit_pageseg_mode:'6'});leser=w_}
-    let leer=0;
+    let leer=0, nr=0;
     for(const d of dateien){
-      const{gross,mini}=await aufbereiten(d), text=(await leser.recognize(gross)).data.text;
-      const gefunden=eindeutig(text.split('\n').map(zeileLesen).filter(Boolean));
-      const im=text.match(/(?:round|runde)\s*:?\s*(\d{1,2})\b/i);
+      nr++;const bild=await createImageBitmap(d), laeufe=[];let text='',runde=0;
+      for(const[i,art_]of DURCHGAENGE.entries()){
+        await new Promise(f=>setTimeout(f,30));
+        sw.info=`${L('Lese Foto','Reading photo')} ${nr}/${dateien.length}, ${L('Durchgang','pass')} ${i+1} …`;neu();
+        const t_=(await leser.recognize(variante_(bild,art_))).data.text;
+        if(!i)text=t_;
+        runde||=+(t_.match(/(?:round|runde)\s*:?\s*(\d{1,2})\b/i)||[])[1]||0;
+        laeufe.push(eindeutig(t_.split('\n').map(zeileLesen).filter(Boolean)));
+        // Stimmen zwei Durchgänge fast komplett überein, reicht das
+        if(i){const vor=new Set(laeufe[i-1].map(zeigZeile)), n_=Math.max(vor.size,laeufe[i].length);if(n_&&laeufe[i].filter(p=>vor.has(zeigZeile(p))).length>=n_*.9)break}
+      }
+      const gefunden=zusammenfuehren(laeufe);
       const gespielt=Math.max(0,...gefunden.flatMap(p=>[p.a,p.b]).filter(x=>x?.rec).map(x=>x.rec[0]+x.rec[1]+x.rec[2]));
       if(!gefunden.length)leer++;
-      sw.bilder.push({id:Date.now().toString(36)+Math.random().toString(36).slice(2,6),datei:d.name,runde:im?+im[1]:gespielt+1,text:gefunden.length?gefunden.map(zeigZeile).join('\n'):text,mini});
-      neu();
+      sw.bilder.push({id:kennung(),datei:d.name,runde:runde||gespielt+1,text:gefunden.length?gefunden.map(zeigZeile).join('\n'):text,mini:vorschau(bild)});
+      sw.bau=[];neu();
     }
     sw.info=leer?L('Auf mindestens einem Foto wurden keine Paarungen erkannt. Bitte Text korrigieren oder neu fotografieren.','No pairings found on at least one photo. Correct the text or take a new photo.'):L('Fertig. Bitte kurz prüfen, ob Namen und Bilanzen stimmen.','Done. Please check names and records.');
   }catch(e){console.warn(e);sw.info=L('Foto konnte nicht gelesen werden. Bitte Internetverbindung prüfen.','Could not read the photo. Please check your connection.')}
   neu();
 }
+const kennung=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6);
 box.addEventListener('toggle',e=>{const k=e.target.dataset?.auf;if(k)e.target.open?offen_.add(k):offen_.delete(k)},true);
 box.addEventListener('change',e=>{const x=e.target;
   if(x.id==='foto'){if(x.files.length)lies([...x.files]);return}
   if(x.dataset.runde){sw.bilder.find(b=>b.id===x.dataset.runde).runde=+x.value;return void spaeter()}
   if(x.dataset.text){sw.bilder.find(b=>b.id===x.dataset.text).text=x.value;return void spaeter()}
+  if(x.dataset.um!==undefined){const i=+x.dataset.um, v=x.value;return void setTimeout(()=>umbenennen(i,v))}
   const k=x.dataset.tk;if(!k)return;
   sw[k]=k==='name'?x.value:Math.max(0,+x.value||0);
   if(k==='spieler'){sw.spieler=Math.min(10000,Math.max(4,sw.spieler));stell()}
@@ -1574,7 +1713,12 @@ box.addEventListener('click',e=>{const b=e.target.closest('button');if(!b||tool!
   if(b.dataset.mx){anz=+b.dataset.mx;if(tool==='matrix')matrix();return}
   if(b.dataset.art){sw.art=b.dataset.art;sw.spieler=sw.art==='regional'?1500:sw.art==='cup'?24:16;sw.info='';sw.rundenHand=0;stell()}
   else if(b.dataset.weg){sw.bilder=sw.bilder.filter(x=>x.id!==b.dataset.weg);sw.info=''}
-  else if(b.dataset.allesweg){if(!b.dataset.sicher){b.dataset.sicher=1;b.textContent=L('Wirklich alle entfernen? Nochmal tippen','Really remove all? Tap again');return}sw.bilder=[];sw.erg={};sw.info='';sw.rundenHand=0;[sw.s,sw.n,sw.u]=[0,0,0];stell()}
+  else if(b.dataset.allesweg){if(!b.dataset.sicher){b.dataset.sicher=1;b.textContent=L('Wirklich alle entfernen? Nochmal tippen','Really remove all? Tap again');return}sw.bilder=[];sw.erg={};sw.extra=[];sw.alias={};sw.bau=[];wahl='';sw.info='';sw.rundenHand=0;[sw.s,sw.n,sw.u]=[0,0,0];stell()}
+  else if(b.dataset.loesen)sw.bau.splice(+b.dataset.loesen,1);
+  else if(b.dataset.freilos){sw.bau.push([b.dataset.freilos,null]);wahl=''}
+  else if(b.dataset.dazu){const v=putz(document.getElementById('tkneu').value);if(!istName(v))return;sw.extra.push(v)}
+  else if(b.dataset.start){const name=k=>zuletzt.liste.find(p=>p.k===k).name;
+    sw.bilder.push({id:kennung(),datei:'',hand:true,runde:+b.dataset.start,text:sw.bau.map(([a,c])=>c===null?name(a)+' - BYE':name(a)+' gegen '+name(c)).join('\n')});sw.bau=[];wahl=''}
   else if(b.dataset.erg){const k=b.dataset.erg,v=+b.dataset.v;sw.erg[k]===v?delete sw.erg[k]:sw.erg[k]=v}
   else return;
   neu()});
@@ -1585,5 +1729,13 @@ const vorher=tools;tools=function(){if(tool==='matrix')return matrix();if(tool==
 .tkdatei{border:1px solid var(--li);border-radius:12px;padding:8px;margin:0 0 8px}.tkdatei>div{display:flex;gap:8px;align-items:center}.tkdatei span{flex:1;min-width:0;overflow-wrap:anywhere}.tkdatei button{flex:none}.tkdatei img{width:40px;border-radius:6px}
 .tkdatei select{width:auto!important;flex:none!important}.tk textarea{width:100%;box-sizing:border-box;font:13px/1.5 monospace;background:#0006;color:inherit;border:1px solid var(--li);border-radius:8px;padding:8px}
 .tkerg{display:grid;grid-template-columns:1fr auto 1fr;gap:4px;margin:4px 0}.tkerg button{min-width:0;overflow-wrap:anywhere}
+.tk input.tkname{display:block;width:100%!important;box-sizing:border-box;margin:4px 0}
+.tkchips{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin:8px 0}
+.tkchip{display:flex;align-items:center;gap:4px;border:1px solid var(--li);border-radius:12px;background:var(--fl);cursor:pointer;min-width:0;overflow-wrap:anywhere;user-select:none;-webkit-user-select:none}
+.tkchip small{display:block;opacity:.7}.tkchip.an{border-color:var(--ak);box-shadow:0 0 0 2px var(--ak)}
+.tkgriff{touch-action:none;cursor:grab;padding:12px 8px;font-size:18px}
+.tkgeist{position:fixed;z-index:200;pointer-events:none;width:170px;opacity:.95;background:#2b2660;color:#fff}
+.tkpaar{display:flex;align-items:center;gap:8px;border-bottom:1px solid var(--li);padding:4px 0}.tkpaar span{flex:1}
+.tkzeile{display:flex;gap:6px}.tkzeile input{flex:1!important;width:auto!important;max-width:none!important;min-width:0}
 .tk tr.ich td{background:#ffd54a33;font-weight:700}.tk tr.cut td{border-bottom:3px solid var(--ak)}.tk input[readonly]{opacity:.65}.tkwarn{color:#ffd54a}
 </style></body></html>
