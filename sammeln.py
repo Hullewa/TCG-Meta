@@ -34,7 +34,18 @@ def merken(name, neu):
 def add(ziel, key, i):
     ziel.setdefault(key, [0, 0, 0])[i] += 1
 
+def plaetze_auffuellen(standings):
+    """Ausgestiegene Spieler (Drop) haben bei Limitless keinen Platz: hinter dem letzten Platz weiterzählen,
+    sortiert nach Punkten, weniger Niederlagen und späterem Ausstieg."""
+    def rang(x):
+        r = x.get("record") or {}
+        return (-(3 * r.get("wins", 0) + r.get("ties", 0)), r.get("losses", 0), -(x.get("drop") or 0), str(x.get("player")))
+    letzter = max((x["placing"] for x in standings if x.get("placing")), default=0)
+    for platz, x in enumerate(sorted((x for x in standings if not x.get("placing")), key=rang), letzter + 1):
+        x["placing"] = platz
+
 def verarbeite(q, standings, pairings, plaetze=16):
+    plaetze_auffuellen(standings)
     for x in standings:  # Mega Lucario Z / Mega Absol Z sind eigene Decks
         d, l = x.get("deck"), x.get("decklist")
         if not d or not l: continue

@@ -108,6 +108,8 @@ td,th{padding:7px 4px;font-size:13px}td small{display:block}
 <script src="daten.js"></script><script src="jp.js"></script><script>
 window.AUS=new Set(['M6','MG']);
 if(window.JPKARTEN)for(const[k,b]of Object.entries(JPKARTEN.bilder))if(AUS.has(b[1])){delete JPKARTEN.bilder[k];delete JPKARTEN.img[k]}
+// Listen ohne Platz (Drop) zählen hinter dem letzten Platz weiter, nie als bester
+if(typeof DATEN!=='undefined')for(const D of Object.values(DATEN))for(const e of D.turniere||[]){let m=Math.max(0,...(e[3]||[]).map(p=>p[0]||0));for(const p of e[3]||[])p[0]||=++m}
 if(typeof DATEN!=='undefined')for(const D of Object.values(DATEN))for(const[k,b]of Object.entries(D.bilder||{}))
   if(AUS.has(b[1])&&!Object.keys(D.karten?.[k]||{}).length){delete D.karten[k];delete D.bilder[k];delete D.img?.[k]}
 if(window.JPKARTEN&&typeof DATEN!=='undefined'){const J=DATEN['City League JP']??={turniere:[],decks:{},karten:{},bilder:{}};
@@ -937,6 +939,10 @@ const bau=g('bau');new MutationObserver(()=>bau.querySelectorAll('.liste .bild')
 bau.addEventListener('click',e=>{const x=e.target.closest('.liste>span[data-neu]');if(x){const n_=x.dataset.neu,i=g('auswahl').querySelector(`[data-neu="${CSS.escape(n_)}"]`);if(i)i.click();else{g('suche').value=n_;g('suche').dispatchEvent(new Event('input'));g('auswahl').querySelector('[data-neu]')?.click()}}});}
 </script><style>
 /* Quellenauswahl im Fenster: Kästchen und Name bilden je einen Knopf */
+/* Spielernamen: linksbündig, lange Namen mit … gekürzt, Abstand zur nächsten Spalte */
+tr:is([data-l],[data-s],[data-p],[data-t],[data-tl])>td:nth-child(2),table:has(tr:is([data-l],[data-s],[data-p],[data-t],[data-tl]))>tbody>tr:first-child>th:nth-child(2){text-align:left;padding-right:18px}
+tr:is([data-l],[data-s],[data-p],[data-t],[data-tl])>td:nth-child(2)>a{display:inline-block;max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;vertical-align:middle;text-align:left;box-sizing:border-box}
+@media(max-width:640px){tr:is([data-l],[data-s],[data-p],[data-t],[data-tl])>td:nth-child(2),table:has(tr:is([data-l],[data-s],[data-p],[data-t],[data-tl]))>tbody>tr:first-child>th:nth-child(2){padding-right:12px}tr:is([data-l],[data-s],[data-p],[data-t],[data-tl])>td:nth-child(2)>a{max-width:118px}}
 #detail label{display:inline-flex;align-items:center;gap:8px;margin:0 8px 8px 0;padding:8px 14px;border:1px solid var(--li);border-radius:99px;cursor:pointer;white-space:nowrap}
 #detail label:has(input:checked){border-color:var(--ak);background:color-mix(in srgb,var(--ak) 22%,transparent)}
 #detail label input{width:18px;height:18px;margin:0;padding:0;flex:none;min-width:0;accent-color:var(--ak)}
