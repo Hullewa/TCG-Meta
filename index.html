@@ -1893,43 +1893,62 @@ box.addEventListener('click',e=>{const k=e.target.closest('.fr_k');if(k&&!gezoge
 box.addEventListener('dragstart',e=>{if(e.target.closest('.fr'))e.preventDefault()});
 
 // ---- Konsistenz ----
-const K=lade('hw_konsi',{basis:10,gut:4,schlecht:4,ziel:2,item:4,supp:3,zu:4,gear:0});
+const K=lade('hw_konsi',{basis:10,gut:4,schlecht:4,ziel:2,item:4,supp:3,zu:4,gear:0,sonst:0,spaet:0,mauzi:0,rotom:0,ball:0,pkmn:0});
 const ch=(k,z,N=60)=>chance(Math.max(0,Math.min(N,k)),z,N);
 const binom=(a,b)=>{if(b<0||b>a)return 0;let r=1;for(let i=1;i<=b;i++)r*=(a-b+i)/i;return r};
-function finden(){
-  const Z=Math.min(60,K.ziel), I=K.item, S=K.supp, T=S?K.zu:0, G=S?K.gear:0;
-  const stufen=[ch(Z,8),ch(Z+I,8),ch(Z+I+S,8),ch(Z+I+S+T,8)];
-  // Pokégear-artig: nur wenn nichts Sicheres auf der Hand ist; sieht die obersten 7 der restlichen 52 Karten
-  const treffer=ch(S,7,52), sicher=Math.min(60,Z+I+S+T), g=Math.min(G,60-sicher);
-  let extra=0;for(let k=1;k<=Math.min(g,8);k++)extra+=binom(g,k)*binom(60-sicher-g,8-k)/binom(60,8)*(1-(1-treffer)**k);
-  stufen.push(stufen[3]+extra);
-  return{erster:stufen[1],zweiter:stufen[4],stufen};
+// Exakt: alle möglichen 8-Karten-Hände durchgehen, je Hand die Chance, die Karte noch zu bekommen
+function finden(k){
+  const Z=Math.min(60,k.ziel), S=k.supp;
+  // Karte, direkt, erst Going second, Supporter, Items→Supporter, Mauzi, Pokégear, Rotom-Stick, Finsterball
+  const anz=[Z,k.item+k.sonst,k.spaet,S,S?k.zu:0,S?k.mauzi:0,S?k.gear:0,S?k.rotom:0,k.ball];
+  let frei=60;for(let i=0;i<anz.length;i++){anz[i]=Math.min(anz[i],frei);frei-=anz[i]}
+  const treffer=(c,blick)=>c?1-binom(52-c,blick)/binom(52,blick):0;
+  const pGear=treffer(anz[3],7), pRotom=treffer(anz[3],4), pZiel=k.pkmn?treffer(anz[0],7):0, pMauzi=treffer(anz[5],7);
+  const hand=Array(anz.length).fill(0), alle=binom(60,8);let erster=0,zweiter=0;
+  (function geh(i,rest,wege){
+    if(i<anz.length){for(let n_=0;n_<=Math.min(rest,anz[i]);n_++){hand[i]=n_;geh(i+1,rest-n_,wege*binom(anz[i],n_))}return}
+    const gew=wege*binom(frei,rest)/alle;if(!gew)return;
+    const[z,d,sp_,su,t_,m,g,ro,ba]=hand;
+    erster+=gew*(z||d?1:1-(1-pZiel)**ba);
+    if(z||d||sp_||su||t_||m){zweiter+=gew;return}
+    // Finsterball holt entweder das Pokémon selbst oder Mauzi für den Supporter
+    const pBall=1-(1-pZiel)*(1-pMauzi);
+    zweiter+=gew*(1-(1-pGear)**g*(1-pRotom)**ro*(1-pBall)**ba);
+  })(0,8,1);
+  return{erster,zweiter};
 }
 const FELDER={basis:['Basis-Pokémon','Basic Pokémon'],gut:['davon gute Starter','good starters'],schlecht:['davon schlechte Starter','bad starters'],
-  ziel:['Die Karte selbst','The card itself'],item:['Items, die sie holen','Items that fetch it'],supp:['Supporter, die sie holen','Supporters that fetch it'],
-  zu:['Items, die diesen Supporter holen','Items that fetch that Supporter'],gear:['Pokégear & Co. (oberste 7)','Pokégear etc. (top 7)']};
+  ziel:['Kopien im Deck','Copies in deck'],item:['Items, die sie holen','Items that fetch it'],sonst:['Sonstige, schon im 1. Zug','Other cards, already turn 1'],spaet:['Sonstige, erst Going second','Other cards, only going second'],
+  supp:['Supporter, die sie holen','Supporters that fetch it'],zu:['Items, die den Supporter holen','Items that fetch that Supporter'],mauzi:['Mauzi-ex & Co. (holen den Supporter)','Meowth ex etc. (fetch the Supporter)'],
+  gear:['Pokégear (oberste 7, Supporter)','Pokégear (top 7, Supporter)'],rotom:['Rotom-Stick (oberste 4, Supporter)','Roto-Stick (top 4, Supporters)'],ball:['Finsterball (unterste 7, Pokémon)','Dusk Ball (bottom 7, Pokémon)']};
 const stepper=k=>`<div class="ks_z"><span>${L(...FELDER[k])}</span><span class="ks_s"><button data-ks="${k}" data-d="-1" aria-label="−">−</button><input type="number" inputmode="numeric" min="0" max="60" value="${K[k]}" data-ki="${k}"><button data-ks="${k}" data-d="1" aria-label="+">+</button></span></div>`;
 const ring=(p,text)=>`<div class="ks_ring"><i style="--p:${p*100}"><b>${Math.round(p*100)}<small>%</small></b></i><span>${text}</span></div>`;
 function konsiErg(){
-  const b=Math.max(1,K.basis), start=ch(b,7)||1, e=finden();
+  const b=Math.max(1,K.basis), start=ch(b,7)||1;
   const gut=ch(Math.min(K.gut,b),7)/start, zwang=Math.max(0,(ch(b,7)-ch(b-Math.min(K.schlecht,b),7))/start);
-  const namen_=[L('Karte selbst','Card itself'),L('+ Items','+ Items'),L('+ Supporter','+ Supporters'),L('+ Items → Supporter','+ Items → Supporter'),'+ Pokégear'];
+  // Schritt für Schritt dazurechnen
+  const nur={...K,item:0,sonst:0,spaet:0,supp:0,zu:0,mauzi:0,gear:0,rotom:0,ball:0};
+  const schritte=[nur,{...nur,item:K.item,sonst:K.sonst,spaet:K.spaet},{...nur,item:K.item,sonst:K.sonst,spaet:K.spaet,supp:K.supp},{...nur,item:K.item,sonst:K.sonst,spaet:K.spaet,supp:K.supp,zu:K.zu,mauzi:K.mauzi},K];
+  const erg=schritte.map(finden), e=erg[4];
+  const namen_=[L('Karte selbst','Card itself'),L('+ direkte Sucher','+ direct search'),L('+ Supporter','+ Supporters'),L('+ Supporter holen','+ fetching the Supporter'),L('+ Glück (Pokégear, Rotom, Finsterball)','+ luck (Pokégear, Roto, Dusk Ball)')];
   const farben=['#ffd23f','#4fc3ff','#c58bff','#5ee08a','#ff7a59'];
-  const teile=e.stufen.map((v,i)=>v-(e.stufen[i-1]||0));
-  const summe_=K.ziel+K.item+K.supp+K.zu+K.gear;
+  const teile=erg.map((v,i)=>Math.max(0,v.zweiter-(erg[i-1]?.zweiter||0)));
+  const summe_=['ziel','item','sonst','spaet','supp','zu','mauzi','gear','rotom','ball'].reduce((a,k)=>a+K[k],0);
   box.querySelector('#ks_finden').innerHTML=`<div class="ks_ringe">${ring(e.erster,L('Going first<br>1. Zug','Going first<br>turn 1'))}${ring(e.zweiter,L('Going second<br>1. eigener Zug','Going second<br>your first turn'))}</div>
-   <div class="ks_bar">${teile.map((v,i)=>`<i style="width:${v*100}%;background:${farben[i]}"></i>`).join('')}</div>
+   <p class="ks_wo">${L('So setzt sich Going second zusammen:','Going second, broken down:')}</p><div class="ks_bar">${teile.map((v,i)=>`<i style="width:${v*100}%;background:${farben[i]}"></i>`).join('')}</div>
    <ul class="ks_leg">${teile.map((v,i)=>v>.0005||!i?`<li><i style="background:${farben[i]}"></i>${namen_[i]}<b>${i?'+':''}${(v*100).toFixed(1)} %</b></li>`:'').join('')}</ul>
    ${summe_>60?`<p class="tkwarn">⚠️ ${L('Mehr als 60 Karten eingetragen.','More than 60 cards entered.')}</p>`:''}`;
   box.querySelector('#ks_start').innerHTML=`<div class="ks_kacheln">${[[gut,L('Guter Starter auf der Hand','Good starter in hand')],[zwang,L('Muss schlecht starten','Forced bad start')],[1-ch(b,7),'Mulligan'],[binom(6,K.ziel)/binom(60,K.ziel),L('Alle Kopien der Karte in den Preisen','All copies prized')]].map(([v,t_])=>`<div><b>${(v*100).toFixed(1)} %</b><span>${t_}</span></div>`).join('')}</div>`;
 }
 function konsistenz(){
   box.innerHTML=`<div class="tk ks"><h2>🎲 ${L('Konsistenz','Consistency')}</h2>
-  <section><h3>${L('Eine Karte finden','Finding a card')}</h3>${['ziel','item','supp','zu','gear'].map(stepper).join('')}<div id="ks_finden"></div></section>
+  <section><h3>${L('Eine Karte finden','Finding a card')}</h3><div class="ks_art">${[[0,L('Trainer oder Energie','Trainer or Energy')],[1,'Pokémon']].map(([v,x])=>`<button data-pk="${v}" class="${K.pkmn===v?'an':''}">${x}</button>`).join('')}</div>${stepper('ziel')}
+  ${[[L('Holen die Karte direkt','Fetch the card directly'),['item','sonst','spaet']],[L('Über Supporter','Through Supporters'),['supp','zu','mauzi']],[L('Mit etwas Glück','With some luck'),['gear','rotom','ball']]].map(([h,f])=>`<h4>${h}</h4>${f.map(stepper).join('')}`).join('')}<div id="ks_finden"></div></section>
   <section><h3>${L('Starthand','Opening hand')}</h3>${['basis','gut','schlecht'].map(stepper).join('')}<div id="ks_start"></div></section>
-  <p><small>${L('60 Karten, 8 gesehen (7 plus Zugkarte). Ohne Preiskarten und Mulligan-Nachziehen. Going first ist kein Supporter erlaubt.','60 cards, 8 seen (7 plus draw). Ignores prizes and mulligan draws. No Supporter when going first.')}</small></p></div>`;
+  <p><small>${L('60 Karten, 8 gesehen (7 plus Zugkarte). Ohne Preiskarten und Mulligan-Nachziehen. Going first ist kein Supporter erlaubt. Finsterball holt das Pokémon nur, wenn oben „Pokémon“ gewählt ist, sonst höchstens Mauzi-ex.','60 cards, 8 seen (7 plus draw). Ignores prizes and mulligan draws. No Supporter when going first. Dusk Ball only fetches the card if Pokémon is selected, otherwise at most Meowth ex.')}</small></p></div>`;
   konsiErg();
 }
+box.addEventListener('click',e=>{const b=e.target.closest('[data-pk]');if(!b)return;K.pkmn=+b.dataset.pk;merk('hw_konsi',K);box.querySelectorAll('[data-pk]').forEach(x=>x.classList.toggle('an',x===b));konsiErg()});
 box.addEventListener('click',e=>{const b=e.target.closest('[data-ks]');if(!b)return;const k=b.dataset.ks;K[k]=Math.max(0,Math.min(60,K[k]+ +b.dataset.d));box.querySelector(`[data-ki="${k}"]`).value=K[k];merk('hw_konsi',K);konsiErg()});
 box.addEventListener('input',e=>{const x=e.target;if(!x.dataset.ki)return;K[x.dataset.ki]=Math.max(0,Math.min(60,Math.round(+x.value)||0));merk('hw_konsi',K);konsiErg()});
 
@@ -1962,6 +1981,7 @@ if(typeof art!=='undefined'&&art==='tools'&&!document.body.classList.contains('h
 .ks_z{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:5px 0;border-bottom:1px solid var(--li);font-size:14px}
 .ks_s{display:flex;align-items:center;gap:4px;flex:none}.ks_s button{width:34px;height:34px;padding:0!important;min-width:0;border-radius:10px;font-size:20px;line-height:1}
 .ks_s input{width:46px!important;height:34px;text-align:center;font-weight:700;font-size:16px;padding:0!important;-moz-appearance:textfield;appearance:textfield}.ks_s input::-webkit-inner-spin-button{display:none}
+.ks_art{display:flex;gap:6px;margin-bottom:6px}.ks_art button{flex:1;font-size:13px}.ks_art button.an{background:var(--ak)!important;color:#111!important;font-weight:700}.ks h4{margin:14px 0 2px;font-size:12px;text-transform:uppercase;letter-spacing:.06em;opacity:.65}.ks_wo{font-size:12px;opacity:.7;margin:0 0 4px}
 .ks_ringe{display:flex;justify-content:space-around;gap:10px;margin:14px 0 10px}.ks_ring{text-align:center;font-size:12px;line-height:1.3}
 .ks_ring i{display:grid;place-items:center;width:112px;height:112px;margin:0 auto 6px;border-radius:50%;font-style:normal;background:radial-gradient(closest-side,#17142f 78%,transparent 80% 100%),conic-gradient(var(--ak) calc(var(--p)*1%),#8884 0);color:#fff}
 .ks_ring b{font-size:30px}.ks_ring b small{font-size:15px}
