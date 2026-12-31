@@ -3,7 +3,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" sizes="1024x1024" href="apple-touch-icon.png?v=4">
 <link rel="icon" type="image/png" sizes="1024x1024" href="apple-touch-icon.png?v=4">
-<meta name="apple-mobile-web-app-title" content="Hullewa Meta"><meta name="theme-color" content="#100d24">
+<meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Hullewa Meta"><meta name="theme-color" content="#100d24">
 <link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;600&family=Barlow+Condensed:ital,wght@0,700;1,800&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
 <style>
 :root{--bg:#0d1020;--fl:#181d36;--li:#2b3257;--tx:#eef0ff;--mu:#9aa1c7;--ak:#ffcb05}
@@ -97,7 +97,7 @@ td,th{padding:7px 4px;font-size:13px}td small{display:block}
 </style><style>body{overflow-x:hidden}</style><link rel="preload" href="daten.js" as="script"></head><body><div id="lade" style="position:fixed;inset:0;z-index:99999;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;background:#100d24;color:#fff;font:600 22px system-ui,sans-serif;transition:opacity .25s">
 <span style="width:46px;height:46px;border-radius:50%;border:5px solid #ffffff2a;border-top-color:#ffd23f;animation:dreh_l .8s linear infinite"></span>TCG Meta-Analyse<style>@keyframes dreh_l{to{rotate:360deg}}</style></div><div id="bg"></div><button id="sprache"></button>
 <main>
-<h1>TCG <b>Meta</b>-<span data-t="Analyse">Analyse</span></h1><div style="color:var(--mu);font-size:13px;opacity:.7">by Hullewa</div><p id="info"></p>
+<h1>TCG <b>Meta</b>-<span data-t="Analyse">Analyse</span></h1><div style="color:var(--mu);font-size:13px;opacity:.7">by Hullewa</div><button id="app_knopf" hidden>📲 <span data-t="Als App hinzufügen">Als App hinzufügen</span></button><p id="info"></p>
 <div id="faecher"></div>
 <nav><button data-a="" class="an" data-t="Karten">Karten</button><button data-a="decks">Decks</button><button data-a="turniere" data-t="Turniere">Turniere</button><button data-a="trends">📈 Trends</button><button data-a="tools">🛠 Tools</button></nav>
 <div class="leiste"><select id="quelle" hidden></select><fieldset id="quellen"></fieldset><button id="meta" hidden></button><input id="suche" placeholder="Karte suchen …">
@@ -251,7 +251,7 @@ function bild(k){
   return `<span class="bild">${esc(nm(k))}${set?`<img loading="lazy" alt="${esc(nm(k))}" src="${url}_SM.png" onerror="if(this.dataset.f)this.remove();else{this.dataset.f=1;this.src='${url}.png'}">`:''}</span>`;
 }
 const typen=new Set(); let nurDE=true, max=120, ev=null, dl=null, Q, deck=null, art='', karte, filter='', sp='de';
-const EN={'Datenquellen':'Data sources','Alle Rechte an Code und Gestaltung vorbehalten':'All rights reserved for code and design','keine Daten':'no data','Karten':'Cards','Karte':'Card','Alle Decks':'All decks','Alle Quellen':'All sources','Letzte 14 Tage gegenüber den 14 Tagen davor':'Last 14 days vs. the 14 days before','Keine Aufsteiger oder noch zu wenig Daten.':'No risers, or not enough data yet.','Bei uns schon spielbar':'Already playable here','Japan: alle Listen':'Japan: all lists','keine Matchdaten, daher keine Winrates':'no match data, so no win rates','Mehr anzeigen':'Show more','Platz':'Place','Spieler':'Player','Bilanz':'Record','Decklisten ansehen':'View decklists','Liste kopieren':'Copy list','Kopiert':'Copied','In keiner erfassten Liste gespielt.':'Not played in any recorded list.','Veränderung':'Change','Anteil am Feld':'Meta share','Offiziell':'Official','Winrate ohne Karte':'Win rate without card','Analyse':'Analysis','Alle':'All','Energie':'Energy','Schließen':'Close','Karte suchen …':'Search card …','Turniere':'tournaments','Decklisten':'decklists','der Listen':'of lists','Winrate mit Karte':'Win rate with card','Spiele':'matches','Listen':'Lists','Anteil':'Share','Ø Kopien':'Avg. copies','Alle Decks mit dieser Karte':'All decks with this card','Gegner':'Opponent','S / N / U':'W / L / T','Mit Karte':'With card','Ohne (Spiele)':'Without (matches)','Ohne Mirrors. Unentschieden zählt 1/3. Blass: unter 20 Spiele.':'Mirrors excluded. A tie counts 1/3. Faded: fewer than 20 matches.','Keine Daten vorhanden.':'No data available.','Online':'Online','Vor Ort':'In person'};
+const EN={'Datenquellen':'Data sources','Als App hinzufügen':'Add as app','Alle Rechte an Code und Gestaltung vorbehalten':'All rights reserved for code and design','keine Daten':'no data','Karten':'Cards','Karte':'Card','Alle Decks':'All decks','Alle Quellen':'All sources','Letzte 14 Tage gegenüber den 14 Tagen davor':'Last 14 days vs. the 14 days before','Keine Aufsteiger oder noch zu wenig Daten.':'No risers, or not enough data yet.','Bei uns schon spielbar':'Already playable here','Japan: alle Listen':'Japan: all lists','keine Matchdaten, daher keine Winrates':'no match data, so no win rates','Mehr anzeigen':'Show more','Platz':'Place','Spieler':'Player','Bilanz':'Record','Decklisten ansehen':'View decklists','Liste kopieren':'Copy list','Kopiert':'Copied','In keiner erfassten Liste gespielt.':'Not played in any recorded list.','Veränderung':'Change','Anteil am Feld':'Meta share','Offiziell':'Official','Winrate ohne Karte':'Win rate without card','Analyse':'Analysis','Alle':'All','Energie':'Energy','Schließen':'Close','Karte suchen …':'Search card …','Turniere':'tournaments','Decklisten':'decklists','der Listen':'of lists','Winrate mit Karte':'Win rate with card','Spiele':'matches','Listen':'Lists','Anteil':'Share','Ø Kopien':'Avg. copies','Alle Decks mit dieser Karte':'All decks with this card','Gegner':'Opponent','S / N / U':'W / L / T','Mit Karte':'With card','Ohne (Spiele)':'Without (matches)','Ohne Mirrors. Unentschieden zählt 1/3. Blass: unter 20 Spiele.':'Mirrors excluded. A tie counts 1/3. Faded: fewer than 20 matches.','Keine Daten vorhanden.':'No data available.','Online':'Online','Vor Ort':'In person'};
 const t=x=>sp==='en'?(EN[x]||x):x;
 try{sp=localStorage.getItem('sprache')||(navigator.language.startsWith('de')?'de':'en')}catch(e){}
 const url=new URLSearchParams(location.search).get('lang'); if(url==='de'||url==='en') sp=url;
@@ -2002,4 +2002,23 @@ if(typeof art!=='undefined'&&art==='tools'&&!document.body.classList.contains('h
 .ks_leg{list-style:none;padding:0;margin:8px 0 0;font-size:13px}.ks_leg li{display:flex;align-items:center;gap:7px;padding:2px 0}.ks_leg i{width:10px;height:10px;border-radius:3px}.ks_leg b{margin-left:auto}
 .ks_kacheln{display:grid;grid-template-columns:repeat(2,1fr);gap:8px;margin-top:10px}.ks_kacheln div{background:#8882;border-radius:12px;padding:10px}.ks_kacheln b{display:block;font-size:22px}.ks_kacheln span{font-size:12px;opacity:.75}
 </style>
+<style>#app_knopf{display:block;width:fit-content;margin:8px auto 0;font-size:13px;padding:6px 12px}#app_knopf[hidden]{display:none}
+#app_hilfe{width:min(420px,94vw);height:fit-content!important;min-height:0!important;inset:0;margin:auto;border-radius:18px;padding:18px}#app_hilfe h2{margin:0 0 8px}#app_hilfe ol{padding-left:22px;margin:8px 0 14px;line-height:1.5}#app_hilfe li{margin:6px 0}</style>
+<dialog id="app_hilfe"></dialog>
+<script>
+// „Als App hinzufügen“: PC und Android öffnen den Installationsdialog, das iPhone erlaubt nur den Weg über „Teilen“
+{const k=document.getElementById('app_knopf'),h=document.getElementById('app_hilfe');let frage=null;
+const alsApp=matchMedia('(display-mode: standalone)').matches||navigator.standalone===true;
+const ios=/iPhone|iPad|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+if(ios&&!alsApp)k.hidden=false;
+addEventListener('beforeinstallprompt',e=>{e.preventDefault();frage=e;if(!alsApp)k.hidden=false});
+addEventListener('appinstalled',()=>{k.hidden=true});
+k.onclick=async()=>{
+  if(frage){const f=frage;frage=null;k.hidden=true;f.prompt();await f.userChoice;return}
+  const de=sp==='de',teilen='<svg width="18" height="20" viewBox="0 0 18 20" fill="none" stroke="currentColor" stroke-width="1.8" style="vertical-align:-3px" aria-hidden="true"><path d="M9 13V2M5 5.5 9 1.8l4 3.7M5.5 8H2.5v10.5h13V8h-3"/></svg>';
+  h.innerHTML=de?`<h2>Als App hinzufügen</h2><ol><li>Tippe im Browser auf <b>Teilen</b> ${teilen}. Safari: Das Symbol steckt je nach Version hinter <b>•••</b>. Chrome: Es steht oben in der Adressleiste.</li><li>Scrolle nach unten und wähle <b>Zum Home-Bildschirm</b>. Fehlt der Eintrag, tippe zuerst auf <b>Mehr</b>.</li><li>Lass <b>Als Web-App öffnen</b> an, falls es angezeigt wird, und tippe auf <b>Hinzufügen</b>.</li></ol><p>In Instagram, Discord und ähnlichen Apps geht es nicht. Öffne die Seite dann zuerst in Safari.</p><button>Verstanden</button>`
+  :`<h2>Add as app</h2><ol><li>Tap <b>Share</b> ${teilen} in your browser. Safari: depending on the version it is behind <b>•••</b>. Chrome: it is in the address bar at the top.</li><li>Scroll down and choose <b>Add to Home Screen</b>. If it is missing, tap <b>More</b> first.</li><li>Leave <b>Open as Web App</b> on if it is shown, then tap <b>Add</b>.</li></ol><p>This does not work inside Instagram, Discord and similar apps. Open the page in Safari first.</p><button>Got it</button>`;
+  h.querySelector('button').onclick=()=>h.close();h.showModal()};
+h.onclick=e=>{if(e.target===h)h.close()}}
+</script>
 </body></html>
